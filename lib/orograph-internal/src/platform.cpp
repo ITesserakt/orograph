@@ -1,3 +1,4 @@
+#include <cstring>
 #include <format>
 #include <iostream>
 
@@ -14,12 +15,6 @@ static_assert(sizeof(orograph::i64) == sizeof(std::int64_t));
 static_assert(sizeof(orograph::usize) == sizeof(std::size_t));
 static_assert(sizeof(orograph::isize) == sizeof(std::ptrdiff_t));
 
-namespace {
-struct AssertionError : std::runtime_error {
-    explicit AssertionError(const std::string_view message) : std::runtime_error(message.data()) {}
-};
-} // namespace
-
 namespace orograph {
 
 void call_todo(const char* function, const char* file, usize line) {
@@ -28,14 +23,22 @@ void call_todo(const char* function, const char* file, usize line) {
     exit(-1);
 }
 
+AssertionError::AssertionError(const char* message) : _what(strdup(message)), _len(strlen(message)) {}
+
+AssertionError::~AssertionError() { free(const_cast<void*>(static_cast<const void*>(_what))); }
+
+const char* AssertionError::what() const noexcept { return _what; }
+
 void call_assert(const bool condition, const char* condition_text, _detail::AssertMessage message) {
     if (condition) [[likely]]
         return;
 
     if (message == nullptr) {
-        throw AssertionError{
-            std::format("Assertion failed: condition {} is expected to be true, but it is false", condition_text)};
+        const auto formatted_message =
+            std::format("Assertion failed: condition {} is expected to be true, but it is false", condition_text);
+        throw AssertionError{formatted_message.c_str()};
     }
-    throw AssertionError{std::format("Assertion failed: {}", static_cast<const char*>(message))};
+    const auto formatted_message = std::format("Assertion failed: {}", static_cast<const char*>(message));
+    throw AssertionError{formatted_message.c_str()};
 }
 } // namespace orograph

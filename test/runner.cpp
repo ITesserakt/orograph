@@ -1,9 +1,12 @@
+#include "bounds.h"
+
 #include <chrono>
 #include <iostream>
 #include <ostream>
 
 #include "launcher/launcher.h"
 
+namespace {
 class TestRunner {
     unsigned int successes = 0;
     unsigned int total_tests = 0;
@@ -68,6 +71,9 @@ class TestRunner {
             test_case.run();
             const auto elapsed = high_resolution_clock::now();
             std::cerr << "... OK [" << duration_cast<milliseconds>(elapsed - now) << "]" << std::endl;
+        } catch (orograph::AssertionError& error) {
+            std::cerr << "... FAIL [Assertion]" << std::endl << "\t" << error.what() << std::endl;
+            return Outcome::Failed;
         } catch (const char* ex) {
             if (report_failure(test_case, ex))
                 return Outcome::Succeeded;
@@ -137,6 +143,7 @@ class TestRunner {
         return os;
     }
 };
+} // namespace
 
 static bool flag_passed(const int argc, char** argv, const std::string_view flag) {
     for (int i = 0; i < argc; i++)

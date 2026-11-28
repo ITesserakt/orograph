@@ -1,6 +1,8 @@
 #ifndef OROGRAPH_PLATFORM_H
 #define OROGRAPH_PLATFORM_H
 
+#include <exception>
+
 namespace orograph {
 using u8 = unsigned char;
 using i8 = signed char;
@@ -21,6 +23,17 @@ using isize = signed long int;
 
 [[noreturn]] void call_todo(const char* function, const char* file, usize line);
 
+class AssertionError final : public std::exception {
+  public:
+    explicit AssertionError(const char* message);
+    ~AssertionError() override;
+    [[nodiscard]] const char* what() const noexcept override;
+
+  private:
+    const char* _what;
+    usize _len;
+};
+
 #undef assert
 #define assert(condition, ...) ::orograph::call_assert((condition), #condition, {__VA_ARGS__})
 
@@ -35,7 +48,7 @@ struct AssertMessage {
     const char* message;
 
     AssertMessage() = default;
-    AssertMessage(const char* message) : message{message} {}
+    explicit AssertMessage(const char* message) : message{message} {}
 
     operator const char*() const { return message; }
 };
