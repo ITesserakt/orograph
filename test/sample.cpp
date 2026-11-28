@@ -15,8 +15,8 @@ TEST(random_sample_size_and_dimensions) {
     assert(cloud.dimensions() == n_dims);
 
     const auto& samples = cloud.samples();
-    assert(samples.rows() == n_dims);
-    assert(samples.cols() == n_samples);
+    assert(samples.rows() == n_samples);
+    assert(samples.cols() == n_dims);
 
     assert(samples.cwiseLessOrEqual(1.0).all());
     assert(samples.cwiseGreaterOrEqual(0.0).all());
