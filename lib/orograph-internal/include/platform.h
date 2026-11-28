@@ -28,33 +28,43 @@ class AssertionError final : public std::exception {
     explicit AssertionError(const char* message);
     ~AssertionError() override;
     [[nodiscard]] const char* what() const noexcept override;
+    AssertionError(const AssertionError& other) = delete;
+    AssertionError(AssertionError&& other) noexcept = delete;
+    AssertionError& operator=(const AssertionError& other) = delete;
+    AssertionError& operator=(AssertionError&& other) noexcept = delete;
 
   private:
     const char* _what;
-    usize _len;
 };
-
-#undef assert
-#define assert(condition, ...) ::orograph::call_assert((condition), #condition, {__VA_ARGS__})
-
-#ifdef DEBUG
-#define debug_assert(condition, ...) ::orograph::call_assert((condition), #condition, {__VA_ARGS__})
-#else
-#define debug_assert(condition, ...)
-#endif
 
 namespace _detail {
 struct AssertMessage {
     const char* message;
 
     AssertMessage() = default;
-    explicit AssertMessage(const char* message) : message{message} {}
+    explicit AssertMessage(const char* fmt, ...);
+    AssertMessage(const AssertMessage& other) = delete;
+    AssertMessage(AssertMessage&& other) noexcept = delete;
+    AssertMessage& operator=(const AssertMessage& other) = delete;
+    AssertMessage& operator=(AssertMessage&& other) noexcept = delete;
+    ~AssertMessage();
 
     operator const char*() const { return message; }
 };
 } // namespace _detail
 
-void call_assert(bool condition, const char* condition_text, _detail::AssertMessage message);
+#undef assert
+#define assert(condition, ...)                                                                                         \
+    ::orograph::call_assert((condition), #condition, ::orograph::_detail::AssertMessage{__VA_ARGS__})
+
+#ifdef DEBUG
+#define debug_assert(condition, ...)                                                                                   \
+    ::orograph::call_assert((condition), #condition, ::orograph::_detail::AssertMessage{__VA_ARGS__})
+#else
+#define debug_assert(condition, ...)
+#endif
+
+void call_assert(bool condition, const char* condition_text, _detail::AssertMessage&& message);
 } // namespace orograph
 
 #endif // OROGRAPH_PLATFORM_H

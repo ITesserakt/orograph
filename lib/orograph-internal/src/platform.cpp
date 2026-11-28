@@ -1,6 +1,7 @@
 #include <cstring>
 #include <format>
 #include <iostream>
+#include <stdarg.h>
 
 #include "platform.h"
 
@@ -23,13 +24,30 @@ void call_todo(const char* function, const char* file, usize line) {
     exit(-1);
 }
 
-AssertionError::AssertionError(const char* message) : _what(strdup(message)), _len(strlen(message)) {}
+AssertionError::AssertionError(const char* message) : _what(strdup(message)) {}
 
 AssertionError::~AssertionError() { free(const_cast<void*>(static_cast<const void*>(_what))); }
 
 const char* AssertionError::what() const noexcept { return _what; }
 
-void call_assert(const bool condition, const char* condition_text, _detail::AssertMessage message) {
+_detail::AssertMessage::AssertMessage(const char* fmt, ...) : message() {
+    va_list args1, args2;
+    va_start(args1, fmt);
+    va_copy(args2, args1);
+
+    const auto len = std::vsnprintf(nullptr, 0, fmt, args1);
+    va_end(args1);
+
+    const auto msg = static_cast<char*>(std::calloc(len + 1, sizeof(char)));
+    std::vsnprintf(msg, len + 1, fmt, args2);
+    va_end(args2);
+
+    this->message = msg;
+}
+
+_detail::AssertMessage::~AssertMessage() { std::free(const_cast<void*>(static_cast<const void*>(this->message))); }
+
+void call_assert(const bool condition, const char* condition_text, _detail::AssertMessage&& message) {
     if (condition) [[likely]]
         return;
 
