@@ -42,6 +42,7 @@ endif ()
 add_executable(orograph-test
         test/example.cpp
         test/runner.cpp
+        test/sample.cpp
 )
 target_link_libraries(orograph-test PRIVATE orograph-internal)
 discover_tests(

@@ -3,6 +3,6 @@
 
 #include "platform.h"
 
-u32 add(u32 a, u32 b);
+orograph::u32 add(orograph::u32 a, orograph::u32 b);
 
 #endif // OROGRAPH_LIB_H

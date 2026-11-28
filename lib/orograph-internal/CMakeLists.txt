@@ -1,5 +1,8 @@
 add_library(orograph-internal OBJECT
         src/lib.cpp
+        src/sample.cpp
+        src/platform.cpp
+        src/rng.cpp
 )
 target_include_directories(orograph-internal
         PUBLIC
