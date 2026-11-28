@@ -15,6 +15,8 @@
 
         nativeBuildInputs = with pkgs; [ cmake ];
         buildInputs = with pkgs; [ eigen_5 ];
+
+        cmakeFlags = ["-DCMAKE_BUILD_TYPE=RelWithDebInfo"];
       };
 
       default = inputs.self.packages.${system}.orograph;

@@ -1,6 +1,8 @@
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <random>
+#include <ranges>
 
 #include "rng.h"
 
@@ -40,5 +42,18 @@ template <> f64 RandomGenerator::gen_uniform<double>(const f64 lower, const f64 
 
     std::uniform_real_distribution distribution{lower, upper};
     return distribution(deref().inner);
+}
+
+template <> void RandomGenerator::gen_uniform_many<double>(const f64 lower, const f64 upper, std::span<f64>& out) {
+    if (std::isnan(lower) || std::isnan(upper)) {
+        std::ranges::fill(out, std::numeric_limits<f64>::quiet_NaN());
+        return;
+    }
+
+    if (!std::isfinite(lower) || !std::isfinite(upper) || upper < lower)
+        throw std::invalid_argument{"Invalid range"};
+
+    std::uniform_real_distribution distribution{lower, upper};
+    std::ranges::generate(out, [&distribution, &rng = deref().inner] { return distribution(rng); });
 }
 } // namespace orograph

@@ -33,6 +33,7 @@ class RandomGenerator {
 };
 
 template <> f64 RandomGenerator::gen_uniform(f64 lower, f64 upper);
+template <> void RandomGenerator::gen_uniform_many(f64 lower, f64 upper, std::span<f64>& out);
 } // namespace orograph
 
 #endif // OROGRAPH_RNG_H
