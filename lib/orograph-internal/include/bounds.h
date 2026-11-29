@@ -35,7 +35,7 @@ template <typename T = f64> struct ConstantBounds {
     [[nodiscard]] std::optional<u32> size() const noexcept { return std::nullopt; }
     [[nodiscard]] iterator_type begin() const noexcept { return {.value = this->value}; }
 
-    ConstantBounds(T value): value(value) {}
+    explicit ConstantBounds(T value): value(value) {}
 };
 
 template <typename T = f64> struct SpanBounds {
@@ -45,6 +45,8 @@ template <typename T = f64> struct SpanBounds {
 
     [[nodiscard]] std::optional<u32> size() const noexcept { return this->bounds.size(); }
     [[nodiscard]] iterator_type begin() const noexcept { return this->bounds.begin(); }
+
+    explicit SpanBounds(std::span<T> bounds): bounds(bounds) {}
 };
 
 static_assert(Bounds<ConstantBounds<>>);

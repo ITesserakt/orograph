@@ -4,7 +4,6 @@
 #include <filesystem>
 #include <string>
 #include <variant>
-#include <vector>
 
 struct TestCaseExtras {
     std::variant<bool, std::string_view> ignored = false;
@@ -34,16 +33,13 @@ struct TestCase {
         : extras(extras), name(std::move(name)), file(std::move(file)), line(line), run(run) {}
 };
 
-inline std::vector<TestCase>& registry() {
-    static std::vector<TestCase> test_cases;
-    return test_cases;
-}
+void register_test(TestCase&& test_case);
 
 #define TEST(name, ...)                                                                                                \
-    void test_##name##_();                                                                                             \
+    static void test_##name##_();                                                                                             \
     struct Add_##name##_Static {                                                                                       \
         Add_##name##_Static() {                                                                                        \
-            registry().emplace_back(#name, __FILE__, __LINE__, test_##name##_, TestCaseExtras{__VA_ARGS__});           \
+            register_test(TestCase(#name, __FILE__, __LINE__, test_##name##_, TestCaseExtras{__VA_ARGS__}));                \
         }                                                                                                              \
     };                                                                                                                 \
     static Add_##name##_Static add_##name##_static;                                                                    \

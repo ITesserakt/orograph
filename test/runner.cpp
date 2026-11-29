@@ -6,6 +6,10 @@
 
 #include "launcher/launcher.h"
 
+static std::vector<TestCase> tests;
+
+void register_test(TestCase&& test_case) { tests.emplace_back(std::move(test_case)); }
+
 namespace {
 class TestRunner {
     unsigned int successes = 0;
@@ -46,7 +50,7 @@ class TestRunner {
 
     enum class Outcome { Succeeded, Failed };
 
-    explicit TestRunner(const bool fail_fast = false, const std::vector<TestCase>& test_cases = registry())
+    explicit TestRunner(const bool fail_fast = false, const std::vector<TestCase>& test_cases = tests)
         : test_cases(test_cases), fail_fast(fail_fast) {}
 
     Outcome run_test(const TestCase& test_case) {
