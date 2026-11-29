@@ -18,7 +18,7 @@ static_assert(sizeof(orograph::isize) == sizeof(std::ptrdiff_t));
 
 namespace orograph {
 
-void call_todo(const char* function, const char* file, usize line) {
+void call_todo(const char* function, const char* file, const usize line) {
     std::cerr << "Function is not implemented: " << function << std::endl
               << "\tat " << file << ":" << line << std::endl;
     exit(-1);

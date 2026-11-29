@@ -3,7 +3,8 @@
 
 #include <filesystem>
 #include <string>
-#include <variant>
+
+#include "variant.h"
 
 struct TestCaseExtras {
     std::variant<bool, std::string_view> ignored = false;
@@ -12,11 +13,13 @@ struct TestCaseExtras {
     [[nodiscard]] bool is_default() const { return !this->is_ignored() && !this->is_should_panic(); }
 
     [[nodiscard]] bool is_ignored() const {
-        return std::holds_alternative<std::string_view>(this->ignored) || std::get<bool>(this->ignored);
+        return orograph::match(
+            this->ignored, [](const bool& x) { return x; }, [](const std::string_view&) { return true; });
     }
 
     [[nodiscard]] bool is_should_panic() const {
-        return std::holds_alternative<std::string_view>(this->should_panic) || std::get<bool>(this->should_panic);
+        return orograph::match(
+            this->should_panic, [](const bool& x) { return x; }, [](const std::string_view&) { return true; });
     }
 };
 
