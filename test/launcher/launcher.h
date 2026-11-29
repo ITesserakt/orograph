@@ -36,10 +36,10 @@ struct TestCase {
 void register_test(TestCase&& test_case);
 
 #define TEST(name, ...)                                                                                                \
-    static void test_##name##_();                                                                                             \
+    static void test_##name##_();                                                                                      \
     struct Add_##name##_Static {                                                                                       \
         Add_##name##_Static() {                                                                                        \
-            register_test(TestCase(#name, __FILE__, __LINE__, test_##name##_, TestCaseExtras{__VA_ARGS__}));                \
+            register_test(TestCase(#name, __FILE__, __LINE__, test_##name##_, TestCaseExtras{__VA_ARGS__}));           \
         }                                                                                                              \
     };                                                                                                                 \
     static Add_##name##_Static add_##name##_static;                                                                    \
