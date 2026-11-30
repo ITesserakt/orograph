@@ -1,6 +1,6 @@
-#include <cassert>
+#include "launcher.h"
 
-#include "launcher/launcher.h"
+#include "better_assert.h"
 #include "lib.h"
 
 TEST(i_work_correctly) {}
@@ -17,4 +17,4 @@ TEST(i_am_both, .ignored = true, .should_panic = true) { throw std::runtime_erro
 
 TEST(i_am_ignored_with_reason, .ignored = "test purposes") {}
 
-TEST(the_great_question) { assert(42 == add(20, 22)); }
+TEST(the_great_question) { assert_(42 == add(20, 22)); }

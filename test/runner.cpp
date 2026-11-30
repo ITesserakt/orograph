@@ -1,10 +1,10 @@
-#include "launcher/launcher.h"
+#include "launcher.h"
 
 #include <chrono>
 #include <iostream>
 #include <ostream>
 
-#include "platform.h"
+#include "better_assert.h"
 
 static std::vector<TestCase> tests;
 
@@ -25,6 +25,7 @@ class TestRunner {
     };
 
     template <typename T> static bool report_failure(const TestCase& test_case, const T& message) {
+        std::cerr << "Running test " << test_case.name;
         if (!test_case.extras.is_should_panic()) {
             std::cerr << "... FAIL [" << message << "]" << std::endl;
             return false;
@@ -57,15 +58,15 @@ class TestRunner {
         using namespace std::chrono;
 
         const IncreaseTotal _{this->total_tests};
-        std::cerr << "Running test " << test_case.name;
 
         if (std::holds_alternative<bool>(test_case.extras.ignored) && std::get<bool>(test_case.extras.ignored)) {
-            std::cerr << "... SKIP" << std::endl;
+            std::cerr << "Running test " << test_case.name << "... SKIP" << std::endl;
             this->successes++;
             return Outcome::Succeeded;
         }
         if (std::holds_alternative<std::string_view>(test_case.extras.ignored)) {
-            std::cerr << "... SKIP (" << std::get<std::string_view>(test_case.extras.ignored) << ")" << std::endl;
+            std::cerr << "Running test " << test_case.name << "... SKIP ("
+                      << std::get<std::string_view>(test_case.extras.ignored) << ")" << std::endl;
             this->successes++;
             return Outcome::Succeeded;
         }
@@ -74,9 +75,11 @@ class TestRunner {
         try {
             test_case.run();
             const auto elapsed = high_resolution_clock::now();
-            std::cerr << "... OK [" << duration_cast<milliseconds>(elapsed - now) << "]" << std::endl;
+            std::cerr << "Running test " << test_case.name << "... OK [" << duration_cast<milliseconds>(elapsed - now)
+                      << "]" << std::endl;
         } catch (orograph::AssertionError& error) {
-            std::cerr << "... FAIL [Assertion]" << std::endl << "\t" << error.what() << std::endl;
+            std::cerr << "Running test " << test_case.name << "... FAIL [Assertion]" << std::endl
+                      << "\t" << error.what() << std::endl;
             return Outcome::Failed;
         } catch (const char* ex) {
             if (report_failure(test_case, ex))

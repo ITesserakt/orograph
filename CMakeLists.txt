@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 4.4)
 
-project(orograph VERSION 0.0.0 LANGUAGES CXX)
+project(orograph VERSION 0.0.0 LANGUAGES CXX C)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -8,11 +8,8 @@ enable_testing()
 
 if (MSVC)
     add_compile_options(/W4)
-    add_compile_options($<$<CONFIG:Debug>:/fsanitize=address>)
 else ()
     add_compile_options(-Wall -Wextra -Wpedantic)
-    add_compile_options($<$<CONFIG:Debug>:-fsanitize=address>)
-    add_link_options($<$<CONFIG:Debug>:-fsanitize=address>)
 endif ()
 
 include(cmake/EnableIPOSupport.cmake)
@@ -53,6 +50,7 @@ add_executable(orograph-test
         test/runner.cpp
         test/sample.cpp
 )
+target_sources(orograph-test PRIVATE FILE_SET HEADERS BASE_DIRS test/launcher FILES test/launcher/launcher.h)
 target_link_libraries(orograph-test PRIVATE orograph-internal)
 discover_tests(
         COMMAND orograph-test

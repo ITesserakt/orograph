@@ -1,7 +1,7 @@
-#include "launcher/launcher.h"
-#include <cassert>
+#include "launcher.h"
 
 #include "sample.h"
+#include "better_assert.h"
 
 using namespace orograph;
 
@@ -11,13 +11,13 @@ TEST(random_sample_size_and_dimensions) {
 
     const RandomPointCloud cloud{n_samples, n_dims, 0.0, 1.0};
 
-    assert(cloud.size() == n_samples);
-    assert(cloud.dimensions() == n_dims);
+    assert_(cloud.size() == n_samples);
+    assert_(cloud.dimensions() == n_dims);
 
-    const auto& samples = cloud.samples();
-    assert(samples.rows() == n_samples);
-    assert(samples.cols() == n_dims);
+    const auto& samples = cloud.get();
+    assert_(samples.rows() == n_samples);
+    assert_(samples.cols() == n_dims);
 
-    assert(samples.cwiseLessOrEqual(1.0).all());
-    assert(samples.cwiseGreaterOrEqual(0.0).all());
+    assert_(samples.cwiseLessOrEqual(1.0).all());
+    assert_(samples.cwiseGreaterOrEqual(0.0).all());
 }

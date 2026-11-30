@@ -26,8 +26,9 @@
       default = pkgs.mkShellNoCC {
         packages = with pkgs; [
           cmake
-          gcc
           llvmPackages.clang-tools
+          llvmPackages.clang
+          llvmPackages.bintools
           cppcheck
           eigen_5
         ];
