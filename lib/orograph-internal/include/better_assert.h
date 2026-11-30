@@ -22,19 +22,31 @@ class AssertionError final : public std::exception {
 #define assert_(condition, ...)                                                                                        \
     ::orograph::_detail::call_assert((condition), #condition, ::orograph::_detail::fmt(__VA_ARGS__))
 #define assert_eq(a, b)                                                                                                \
-    ::orograph::_detail::call_assert(                                                                                  \
-        (a) == (b), nullptr,                                                                                           \
-        ::orograph::_detail::fmt("Expected " #a " to be equal to " #b "\n\t - " #a " = {}\n\t - " #b " = {}", (a), (b)))
+    ::orograph::_detail::call_assert((a) == (b), nullptr,                                                              \
+                                     ::orograph::_detail::fmt("Expected " #a " to be equal to " #b "\n\t - " #a        \
+                                                              " = {}\n\t - " #b " = {}",                               \
+                                                              (a), (b)))
 #define assert_none(a)                                                                                                 \
     ::orograph::_detail::call_assert(!(a).has_value(), nullptr,                                                        \
                                      ::orograph::_detail::fmt("Expected " #a " to be none\n\t - " #a " = {}", (a)))
 
+#define assert_approx_eq(a, b, tol)                                                                                    \
+    ::orograph::_detail::call_assert(std::abs((a) - (b)) < (tol), nullptr,                                             \
+                                     ::orograph::_detail::fmt("Expected " #a " to be approximately equal to " #b       \
+                                                              "\n\t - tolerance = {}\n\t - " #a " = {}\n\t - " #b      \
+                                                              " = {}",                                                 \
+                                                              (tol), (a), (b)))
+
 #ifdef DEBUG
 #define debug_assert(...) assert_(__VA_ARGS__)
 #define debug_assert_eq(...) assert_eq(__VA_ARGS__)
+#define debug_assert_none(...) assert_none(__VA_ARGS__)
+#define debug_assert_approx_eq(...) assert_approx_eq(__VA_ARGS__)
 #else
 #define debug_assert(condition, ...) (void)(0)
 #define debug_assert_eq(...) (void)(0)
+#define debug_assert_none(...) (void)(0)
+#define debug_assert_approx_eq(...) (void)(0)
 #endif
 
 namespace _detail {

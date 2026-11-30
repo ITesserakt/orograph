@@ -24,7 +24,7 @@ class Distribution {
 
     std::variant<FeatureSet, Error> evaluate(const Observations<>& observations) noexcept;
 
-    explicit Distribution(const f64 scale_tolerance = 0.0, const bool biased = false) noexcept
+    explicit Distribution(const bool biased = false, const f64 scale_tolerance = 0.0) noexcept
         : _scale_tolerance(scale_tolerance), _biased(biased) {}
 
   private:

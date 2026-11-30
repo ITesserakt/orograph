@@ -90,6 +90,11 @@ class TestRunner {
                 return Outcome::Succeeded;
             return Outcome::Failed;
         }
+        if (test_case.extras.is_should_panic()) {
+            std::cerr << "Running test " << test_case.name << "... FAIL [No panic]" << std::endl
+                      << "\tTest should produce panic" << std::endl;
+            return Outcome::Failed;
+        }
         this->successes++;
         return Outcome::Succeeded;
     }
@@ -182,6 +187,7 @@ int main(const int argc, char* argv[]) {
         outcome = runner.run_test(*test);
     } else {
         std::cerr << "Test not found: " << arg << std::endl;
+        outcome = TestRunner::Outcome::Failed;
     }
 
     switch (outcome) {

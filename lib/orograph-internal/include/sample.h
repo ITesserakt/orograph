@@ -49,13 +49,17 @@ class TargetFunctionObservations : public Observations<> {
 
     template <std::derived_from<DomainPointCloud> S, typename F>
         requires std::invocable<F, const Eigen::Block<const Eigen::ArrayXXd, 1>&>
-    explicit TargetFunctionObservations(const S& samples, const F& target) noexcept {
+    explicit TargetFunctionObservations(const S& samples, const F& target) {
+        const auto& points = samples.get();
+        if (points.rows() != samples.size() || points.cols() != samples.dimensions())
+            throw std::invalid_argument("Domain point cloud dimensions do not match its data matrix");
+
         _storage.resize(samples.size());
-        const auto& x_as_rows = samples.get().rowwise();
+        const auto& x_as_rows = points.rowwise();
 
         auto slots_it = _storage.begin();
         auto row_it = x_as_rows.begin();
-        for (; slots_it != _storage.end() || row_it != x_as_rows.end(); ++slots_it, ++row_it) {
+        for (; slots_it != _storage.end() && row_it != x_as_rows.end(); ++slots_it, ++row_it) {
             auto& slot = *slots_it;
             const auto& row = *row_it;
             slot = target(row);
@@ -105,20 +109,16 @@ class RandomPointCloud : public DomainPointCloud {
             throw std::invalid_argument(
                 "Lower and upper bounds must have the same number of dimensions as the point cloud");
 
-        // Size of the matrix is [d x n] because we want to get continuous views of samples
-        _samples.resize(dimensions, samples);
+        _samples.resize(samples, dimensions);
 
         auto lower_bound_iter = lower_bound.begin();
         auto upper_bound_iter = upper_bound.begin();
-        for (auto&& row : _samples.colwise()) {
+        for (auto row : _samples.colwise()) {
             auto lower = *lower_bound_iter++;
             auto upper = *upper_bound_iter++;
             std::span row_span{row.begin(), row.end()};
             rng.gen_uniform_many(lower, upper, row_span);
         }
-
-        // To restore to expected layout, we call transpose here
-        _samples.transposeInPlace();
     }
 
     RandomPointCloud(const u32 samples, const u32 dimensions, const f64 lower_bound, const f64 upper_bound,
