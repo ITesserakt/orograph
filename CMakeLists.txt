@@ -49,6 +49,7 @@ add_executable(orograph-test
         test/example.cpp
         test/runner.cpp
         test/sample.cpp
+        test/features/distribution.cpp
 )
 target_sources(orograph-test PRIVATE FILE_SET HEADERS BASE_DIRS test/launcher FILES test/launcher/launcher.h)
 target_link_libraries(orograph-test PRIVATE orograph-internal)
