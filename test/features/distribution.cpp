@@ -92,7 +92,7 @@ TEST(constant_distribution_properties) {
 
     features::Distribution set_evaluator;
     const auto result = set_evaluator.evaluate(observations);
-    const auto& error = std::get<features::Distribution::Error>(result);
+    const auto& error = result.error();
 
     assert_(error == features::Distribution::Error::ConstantValue);
 }

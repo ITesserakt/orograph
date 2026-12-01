@@ -36,11 +36,10 @@ static f64 kurtosis(const f64 n, const f64 sum2, const f64 sum4, const bool bias
     return (n + 1) / (n - 2) * (n - 1) / (n - 3) * g2 - 3.0 * (n - 1) / (n - 2) * (n - 1) / (n - 3);
 }
 
-std::variant<Distribution::FeatureSet, Distribution::Error>
-Distribution::evaluate(const Observations<>& observations) noexcept {
+Distribution::Output Distribution::evaluate(const Observations<>& observations) noexcept {
     const auto n = observations.size();
     if (n < 4)
-        return Error::NotEnoughObservations;
+        return unexpected{Error::NotEnoughObservations};
 
     const auto& y = observations.get();
     const auto mean = y.mean();
@@ -48,7 +47,7 @@ Distribution::evaluate(const Observations<>& observations) noexcept {
 
     const auto scale = deviations.abs().maxCoeff();
     if (scale <= _scale_tolerance * std::max(1.0, mean))
-        return Error::ConstantValue;
+        return unexpected{Error::ConstantValue};
 
     this->_scratch = deviations / scale;
 
