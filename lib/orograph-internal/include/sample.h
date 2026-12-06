@@ -31,7 +31,7 @@ using ConstMatrixView = ConstGenericArrayView<Eigen::Dynamic, Eigen::Dynamic, Ei
 
 struct Sampler {
     [[nodiscard]] virtual u32 samples(u32 dimensions) const noexcept = 0;
-    virtual void fill(RandomGenerator& rng, RowMatrixView out) = 0;
+    virtual void fill(RowMatrixView out) = 0;
 
     virtual ~Sampler() = default;
 };
@@ -39,38 +39,40 @@ struct Sampler {
 class EmptySampler : public Sampler {
   public:
     [[nodiscard]] u32 samples(u32 dimensions) const noexcept override;
-    void fill(RandomGenerator& rng, RowMatrixView out) noexcept override;
+    void fill(RowMatrixView out) noexcept override;
 };
 
 class UniformSampler : public Sampler {
   public:
     [[nodiscard]] u32 samples(u32 dimensions) const noexcept override;
 
-    void fill(RandomGenerator& rng, RowMatrixView out) override;
+    void fill(RowMatrixView out) override;
 
-    explicit UniformSampler(const u32 samples) : _samples(samples) {}
+    explicit UniformSampler(const u32 samples, RandomGenerator& rng) : _samples(samples), _rng(rng) {}
 
   private:
     const u32 _samples;
+    RandomGenerator& _rng;
 };
 
 class LatinHypercubeSampler : public Sampler {
   public:
     [[nodiscard]] u32 samples(u32 dimensions) const noexcept override;
-    void fill(RandomGenerator& rng, RowMatrixView out) override;
-    explicit LatinHypercubeSampler(const u32 samples, const bool centered = false)
-        : _samples(samples), _centered(centered) {}
+    void fill(RowMatrixView out) override;
+    explicit LatinHypercubeSampler(const u32 samples, RandomGenerator& rng, const bool centered = false)
+        : _samples(samples), _centered(centered), _rng(rng) {}
 
   private:
     const u32 _samples;
     const bool _centered;
     std::vector<u32> _permutation;
+    RandomGenerator& _rng;
 };
 
 class GridSampler : public Sampler {
   public:
     [[nodiscard]] u32 samples(u32 dimensions) const noexcept override;
-    void fill(RandomGenerator& rng, RowMatrixView out) override;
+    void fill(RowMatrixView out) override;
 
     explicit GridSampler(const u32 levels) : _levels(levels) {}
 
@@ -85,14 +87,12 @@ struct PointCloud {
     const RowMatrix Xs;
     const Vector lower_bound;
     const Vector upper_bound;
-    const u64 seed;
 
     [[nodiscard]] u32 samples() const noexcept;
     [[nodiscard]] u32 dimensions() const noexcept;
 
     template <std::derived_from<Sampler> S, Bound Lower, Bound Upper>
-    static PointCloud make(S& sampler, const u32 dimensions, const Lower lower, const Upper upper,
-                           const std::optional<u64> seed = std::nullopt) {
+    static PointCloud make(S& sampler, const u32 dimensions, const Lower lower, const Upper upper) {
         const auto lower_size = lower.size();
         const auto upper_size = upper.size();
         if (!((!lower_size || lower_size == dimensions) && (!upper_size || upper_size == dimensions)))
@@ -106,32 +106,33 @@ struct PointCloud {
         std::copy_n(upper.begin(), dimensions, uppers.begin());
 
         RowMatrix cloud;
-        RandomGenerator rng{seed};
 
         cloud.resize(sampler.samples(dimensions), dimensions);
         RowMatrixView cloud_ref{cloud};
-        sampler.fill(rng, cloud_ref);
+        sampler.fill(cloud_ref);
         for (u32 i = 0; i < dimensions; i++) {
             const auto lo = lowers[i];
             const auto up = uppers[i];
             auto&& row = cloud.col(i);
             row = lo + row * (up - lo);
         }
-        return PointCloud{std::move(cloud), std::move(lowers), std::move(uppers), rng.get_seed()};
+        return PointCloud{std::move(cloud), std::move(lowers), std::move(uppers)};
     }
 
     template <Bound Lower, Bound Upper>
     static PointCloud make_random_uniform(const u32 samples, const u32 dimensions, const Lower lower, const Upper upper,
                                           const std::optional<u64> seed = std::nullopt) {
-        UniformSampler sampler{samples};
-        return make(sampler, dimensions, lower, upper, seed);
+        RandomGenerator rng{seed};
+        UniformSampler sampler{samples, rng};
+        return make(sampler, dimensions, lower, upper);
     }
 
     static PointCloud make_random_uniform(u32 samples, u32 dimensions, f64 lower, f64 upper,
                                           std::optional<u64> seed = std::nullopt);
 
     template <Bound Lower, Bound Upper>
-    static PointCloud make_grid(const u32 samples_per_dimension, const u32 dimensions, const Lower lower, const Upper upper) {
+    static PointCloud make_grid(const u32 samples_per_dimension, const u32 dimensions, const Lower lower,
+                                const Upper upper) {
         GridSampler sampler{samples_per_dimension};
         return make(sampler, dimensions, lower, upper);
     }
@@ -141,7 +142,7 @@ struct PointCloud {
     static PointCloud make_unit_grid(u32 samples_per_dimensions, u32 dimensions);
 
   private:
-    PointCloud(RowMatrix xs, Vector lower_bound, Vector upper_bound, u64 seed);
+    PointCloud(RowMatrix xs, Vector lower_bound, Vector upper_bound);
 };
 } // namespace orograph
 
