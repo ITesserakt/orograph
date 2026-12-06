@@ -12,8 +12,10 @@ class RandomGenerator {
     i32 next_i32() noexcept;
     u32 next_u32() noexcept;
     void set_seed(u64 seed) noexcept;
+    [[nodiscard]] u64 get_seed() const noexcept;
 
-    template <typename T> T gen_uniform(T lower, T upper);
+    f64 gen_uniform(f64 lower, f64 upper);
+    f64 gen_uniform() noexcept;
 
     template <typename T> void gen_uniform_many(T lower, T upper, std::span<T>& out) {
         for (auto& item : out) {
@@ -21,8 +23,15 @@ class RandomGenerator {
         }
     }
 
+    // uniform_random_bit_generator support
+    using result_type = u64;
+    u64 operator()() noexcept;
+    [[nodiscard]] constexpr static u64 min() { return std::numeric_limits<u64>::min(); }
+    [[nodiscard]] constexpr static u64 max() { return std::numeric_limits<u64>::max(); }
+
     RandomGenerator() noexcept;
     explicit RandomGenerator(u64 seed) noexcept;
+    explicit RandomGenerator(std::optional<u64> seed) noexcept;
     ~RandomGenerator();
 
   private:
@@ -32,8 +41,9 @@ class RandomGenerator {
     impl& deref() noexcept;
 };
 
-template <> f64 RandomGenerator::gen_uniform(f64 lower, f64 upper);
 template <> void RandomGenerator::gen_uniform_many(f64 lower, f64 upper, std::span<f64>& out);
+
+static_assert(std::uniform_random_bit_generator<RandomGenerator>);
 } // namespace orograph
 
 #endif // OROGRAPH_RNG_H

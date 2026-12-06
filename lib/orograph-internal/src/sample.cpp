@@ -1,34 +1,85 @@
 #include "sample.h"
+#include "better_assert.h"
 
 namespace orograph {
-Eigen::ArrayXX<f64> EmptyPointCloud::_empty_matrix{};
+u32 EmptySampler::samples(u32) const noexcept { return 0; }
 
-u32 TargetFunctionObservations::size() const noexcept { return _storage.size(); }
+void EmptySampler::fill(RandomGenerator&, RowMatrixView) noexcept {}
 
-const Eigen::Array<f64, Eigen::Dynamic, SingleObjective::Size>& TargetFunctionObservations::get() const noexcept {
-    return _storage;
+u32 UniformSampler::samples(u32) const noexcept { return _samples; }
+
+void UniformSampler::fill(RandomGenerator& rng, RowMatrixView out) {
+    assert_eq(out.rows(), _samples);
+
+    for (auto&& row : out.rowwise()) {
+        auto span = std::span{row.begin(), row.end()};
+        rng.gen_uniform_many(0.0, 1.0, span);
+    }
 }
 
-u32 EmptyPointCloud::size() const noexcept { return 0; }
+u32 LatinHypercubeSampler::samples(u32) const noexcept { return _samples; }
 
-u32 EmptyPointCloud::dimensions() const noexcept { return _dimensions; }
+void LatinHypercubeSampler::fill(RandomGenerator& rng, RowMatrixView out) {
+    assert_eq(out.rows(), _samples);
 
-const Eigen::ArrayXX<f64>& EmptyPointCloud::get() const noexcept { return _empty_matrix; }
+    _permutation.resize(_samples);
+    for (auto&& col : out.colwise()) {
+        u32 i = 0;
+        for (auto& slot : _permutation)
+            slot = i++;
+        std::ranges::shuffle(_permutation, rng);
 
-u32 RandomPointCloud::size() const noexcept { return _samples.rows(); }
-
-u32 RandomPointCloud::dimensions() const noexcept { return _samples.cols(); }
-
-const Eigen::ArrayXX<f64>& RandomPointCloud::get() const noexcept { return _samples; }
-
-u32 GridPointCloud::size() const noexcept {
-    return _samples.rows();
+        i = 0;
+        for (auto& slot : col) {
+            const auto offset = _centered ? 0.5 : rng.gen_uniform();
+            const auto value = _permutation[i++] + offset;
+            slot = value / _samples;
+        }
+    }
 }
 
-u32 GridPointCloud::dimensions() const noexcept {
-    return _samples.cols();
+static constexpr u64 pow(u64 base, u32 pow) noexcept {
+    u64 result = 1;
+    while (pow > 0) {
+        if (pow & 0x1)
+            result *= base;
+        base *= base;
+        pow >>= 1;
+    }
+    return result;
 }
-const Eigen::ArrayXX<f64>& GridPointCloud::get() const noexcept {
-    return _samples;
+
+u32 GridSampler::samples(const u32 dimensions) const noexcept { return pow(_levels, dimensions); }
+
+void GridSampler::fill(RandomGenerator&, RowMatrixView out) {
+    for (u32 i = 0; i < out.rows(); ++i) {
+        u32 rest = i;
+        for (u32 j = 0; j < out.cols(); ++j) {
+            constexpr f64 offset = 0.0;
+            out(i, j) = (rest % _levels + offset) / _levels;
+            rest /= _levels;
+        }
+    }
 }
+
+u32 PointCloud::samples() const noexcept { return Xs.rows(); }
+
+u32 PointCloud::dimensions() const noexcept { return Xs.cols(); }
+
+PointCloud PointCloud::make_random_uniform(const u32 samples, const u32 dimensions, const f64 lower, const f64 upper,
+                                           const std::optional<u64> seed) {
+    return make_random_uniform(samples, dimensions, ConstantBound{lower}, ConstantBound{upper}, seed);
+}
+
+PointCloud PointCloud::make_grid(const u32 samples_per_dimension, const u32 dimensions, const f64 lower,
+                                 const f64 upper) {
+    return make_grid(samples_per_dimension, dimensions, ConstantBound{lower}, ConstantBound{upper});
+}
+
+PointCloud PointCloud::make_unit_grid(const u32 samples_per_dimensions, const u32 dimensions) {
+    return make_grid(samples_per_dimensions, dimensions, 0.0, 1.0);
+}
+
+PointCloud::PointCloud(RowMatrix xs, Vector lower_bound, Vector upper_bound, const u64 seed)
+    : Xs(std::move(xs)), lower_bound(std::move(lower_bound)), upper_bound(std::move(upper_bound)), seed(seed) {}
 } // namespace orograph

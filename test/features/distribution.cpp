@@ -6,72 +6,68 @@
 
 #include "better_assert.h"
 #include "features/distribution.h"
-#include "platform.h"
 
 using namespace orograph;
 
-class StandardNormalObservations : public Observations<> {
+class StandardNormalObserver : public SingleObjectiveObserver {
   public:
-    explicit StandardNormalObservations(const u32 size, const u64 seed) : _values(size) {
-        std::mt19937_64 rng{seed};
-        std::normal_distribution distribution{};
-        for (auto& slot : _values)
-            slot = distribution(rng);
-    }
+    [[nodiscard]] u32 size() const noexcept override { return _size; }
+    f64 next() override { return _distribution(_rng); }
 
-    [[nodiscard]] u32 size() const noexcept override { return static_cast<u32>(_values.size()); }
-
-    [[nodiscard]] const Eigen::Array<f64, Eigen::Dynamic, SingleObjective::Size>& get() const noexcept override {
-        return _values;
-    }
+    explicit StandardNormalObserver(const u32 size, const std::optional<u64> seed = std::nullopt)
+        : _size(size), _rng(seed) {}
 
   private:
-    Eigen::Array<f64, Eigen::Dynamic, SingleObjective::Size> _values;
+    u32 _size;
+    RandomGenerator _rng;
+    std::normal_distribution<> _distribution;
 };
 
 TEST(no_skewness_set_unbiased) {
-    const GridPointCloud cloud{5, 1, -5.0, 5.0};
-    const TargetFunctionObservations observations{cloud, [](const auto& row) { return row.sum(); }};
+    const PointCloud cloud = PointCloud::make_unit_grid(5, 1);
+    const Observations observations = Observations::make_single_objective(cloud, [](auto row) { return row.sum(); });
 
     features::Distribution set_evaluator;
     const auto result = set_evaluator.evaluate(observations);
-    const auto& features = std::get<features::DistributionFeatureSet>(result);
+    const auto& features = result.value();
 
     assert_approx_eq(features.skewness, 0.0, 1e-15);
     assert_approx_eq(features.kurtosis, -1.2, 1e-15);
 }
 
 TEST(no_skewness_set_biased) {
-    const GridPointCloud cloud{5, 1, -5.0, 5.0};
-    const TargetFunctionObservations observations{cloud, [](const auto& row) { return row.sum(); }};
+    const PointCloud cloud = PointCloud::make_unit_grid(5, 1);
+    const Observations observations = Observations::make_single_objective(cloud, [](auto row) { return row.sum(); });
 
     features::Distribution set_evaluator{true};
     const auto result = set_evaluator.evaluate(observations);
-    const auto& features = std::get<features::DistributionFeatureSet>(result);
+    const auto& features = result.value();
 
     assert_approx_eq(features.skewness, 0.0, 1e-15);
     assert_approx_eq(features.kurtosis, -1.3, 1e-15);
 }
 
 TEST(asymmetric_distribution_properties) {
-    const GridPointCloud cloud{11, 1, 0.0, 4.0};
-    const TargetFunctionObservations observations{cloud, [](const auto& row) { return row.pow(2).sum(); }};
+    const PointCloud cloud = PointCloud::make_grid(11, 1, 0.0, 4.0);
+    const Observations observations =
+        Observations::make_single_objective(cloud, [](auto row) { return row.pow(2).sum(); });
 
     features::Distribution set_evaluator;
     const auto result = set_evaluator.evaluate(observations);
-    const auto& features = std::get<features::DistributionFeatureSet>(result);
+    const auto& features = result.value();
 
     assert_approx_eq(features.skewness, 0.7832855844850838, 1e-3);
     assert_approx_eq(features.kurtosis, -0.590077825699348, 1e-3);
 }
 
 TEST(gaussian_distribution_properties) {
-    const StandardNormalObservations observations{1001, 42};
+    StandardNormalObserver observer{1001, 42};
+    const Observations observations = Observations::make(observer);
 
     features::Distribution set_evaluator;
     const auto result = set_evaluator.evaluate(observations);
 
-    const auto& features = std::get<features::DistributionFeatureSet>(result);
+    const auto& features = result.value();
 
     assert_approx_eq(features.skewness, 0.0, 1e-1);
     assert_approx_eq(features.kurtosis, 0.0, 1e-1);
@@ -87,8 +83,8 @@ TEST(gaussian_distribution_properties) {
 }
 
 TEST(constant_distribution_properties) {
-    const GridPointCloud cloud{101, 2, -1.0, 1.0};
-    const TargetFunctionObservations observations{cloud, [](const auto&) { return 1.0; }};
+    const PointCloud cloud = PointCloud::make_random_uniform(101, 2, -1.0, 1.0);
+    const Observations observations = Observations::make_single_objective(cloud, [](auto) { return 1.0; });
 
     features::Distribution set_evaluator;
     const auto result = set_evaluator.evaluate(observations);

@@ -2,162 +2,146 @@
 #define OROGRAPH_SAMPLE_H
 
 #include <Eigen/Dense>
-#include <optional>
 
-#include "bounds.h"
+#include "bound.h"
 #include "platform.h"
 #include "rng.h"
 
 namespace orograph {
-/// This interface represents a set of samples of the domain space
-struct DomainPointCloud {
-    [[nodiscard]] virtual u32 size() const noexcept = 0;
-    [[nodiscard]] virtual u32 dimensions() const noexcept = 0;
+template <int Rows, int Cols, int Options> using GenericArray = Eigen::Array<f64, Rows, Cols, Options>;
+template <int Rows, int Cols, int Options> using GenericArrayView = Eigen::Ref<GenericArray<Rows, Cols, Options>>;
+template <int Rows, int Cols, int Options>
+using ConstGenericArrayView = Eigen::Ref<const GenericArray<Rows, Cols, Options>>;
 
+using RowVector = GenericArray<1, Eigen::Dynamic, Eigen::RowMajor>;
+using Vector = GenericArray<Eigen::Dynamic, 1, Eigen::ColMajor>;
+
+using RowVectorView = GenericArrayView<1, Eigen::Dynamic, Eigen::RowMajor>;
+using ConstRowVectorView = ConstGenericArrayView<1, Eigen::Dynamic, Eigen::RowMajor>;
+using VectorView = GenericArrayView<Eigen::Dynamic, 1, Eigen::ColMajor>;
+using ConstVectorView = ConstGenericArrayView<Eigen::Dynamic, 1, Eigen::ColMajor>;
+
+using RowMatrix = GenericArray<Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>;
+using Matrix = GenericArray<Eigen::Dynamic, Eigen::Dynamic, Eigen::ColMajor>;
+
+using RowMatrixView = GenericArrayView<Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>;
+using ConstRowMatrixView = ConstGenericArrayView<Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>;
+using MatrixView = GenericArrayView<Eigen::Dynamic, Eigen::Dynamic, Eigen::ColMajor>;
+using ConstMatrixView = ConstGenericArrayView<Eigen::Dynamic, Eigen::Dynamic, Eigen::ColMajor>;
+
+struct Sampler {
+    [[nodiscard]] virtual u32 samples(u32 dimensions) const noexcept = 0;
+    virtual void fill(RandomGenerator& rng, RowMatrixView out) = 0;
+
+    virtual ~Sampler() = default;
+};
+
+class EmptySampler : public Sampler {
+  public:
+    [[nodiscard]] u32 samples(u32 dimensions) const noexcept override;
+    void fill(RandomGenerator& rng, RowMatrixView out) noexcept override;
+};
+
+class UniformSampler : public Sampler {
+  public:
+    [[nodiscard]] u32 samples(u32 dimensions) const noexcept override;
+
+    void fill(RandomGenerator& rng, RowMatrixView out) override;
+
+    explicit UniformSampler(const u32 samples) : _samples(samples) {}
+
+  private:
+    const u32 _samples;
+};
+
+class LatinHypercubeSampler : public Sampler {
+  public:
+    [[nodiscard]] u32 samples(u32 dimensions) const noexcept override;
+    void fill(RandomGenerator& rng, RowMatrixView out) override;
+    explicit LatinHypercubeSampler(const u32 samples, const bool centered = false)
+        : _samples(samples), _centered(centered) {}
+
+  private:
+    const u32 _samples;
+    const bool _centered;
+    std::vector<u32> _permutation;
+};
+
+class GridSampler : public Sampler {
+  public:
+    [[nodiscard]] u32 samples(u32 dimensions) const noexcept override;
+    void fill(RandomGenerator& rng, RowMatrixView out) override;
+
+    explicit GridSampler(const u32 levels) : _levels(levels) {}
+
+  private:
+    const u32 _levels;
+};
+
+struct PointCloud {
     /// <summary>
-    /// Matrix with shape [size, dimensions]
+    /// Matrix of points in the domain space with shape (samples, dimensions)
     /// </summary>
-    [[nodiscard]] virtual const Eigen::ArrayXX<f64>& get() const noexcept = 0;
+    const RowMatrix Xs;
+    const Vector lower_bound;
+    const Vector upper_bound;
+    const u64 seed;
 
-    virtual ~DomainPointCloud() = default;
-};
+    [[nodiscard]] u32 samples() const noexcept;
+    [[nodiscard]] u32 dimensions() const noexcept;
 
-struct SingleObjective {
-    constexpr static i32 Size = 1;
-};
-struct MultiObjective {
-    constexpr static i32 Size = Eigen::Dynamic;
-};
+    template <std::derived_from<Sampler> S, Bound Lower, Bound Upper>
+    static PointCloud make(S& sampler, const u32 dimensions, const Lower lower, const Upper upper,
+                           const std::optional<u64> seed = std::nullopt) {
+        const auto lower_size = lower.size();
+        const auto upper_size = upper.size();
+        if (!((!lower_size || lower_size == dimensions) && (!upper_size || upper_size == dimensions)))
+            throw std::invalid_argument("Invalid lower and upper bounds: insufficient size");
 
-template <typename T>
-concept Objective = requires {
-    { T::Size } -> std::convertible_to<i32>;
-};
+        Vector lowers, uppers;
+        lowers.resize(dimensions);
+        uppers.resize(dimensions);
 
-template <Objective T = SingleObjective> struct Observations {
-    [[nodiscard]] virtual u32 size() const noexcept = 0;
-    [[nodiscard]] virtual const Eigen::Array<f64, Eigen::Dynamic, T::Size>& get() const noexcept = 0;
+        std::copy_n(lower.begin(), dimensions, lowers.begin());
+        std::copy_n(upper.begin(), dimensions, uppers.begin());
 
-    virtual ~Observations() = default;
-};
+        RowMatrix cloud;
+        RandomGenerator rng{seed};
 
-class TargetFunctionObservations : public Observations<> {
-  public:
-    [[nodiscard]] u32 size() const noexcept override;
-
-    [[nodiscard]] const Eigen::Array<f64, Eigen::Dynamic, SingleObjective::Size>& get() const noexcept override;
-
-    template <std::derived_from<DomainPointCloud> S, typename F>
-        requires std::invocable<F, const Eigen::Block<const Eigen::ArrayXXd, 1>&>
-    explicit TargetFunctionObservations(const S& samples, const F& target) {
-        const auto& points = samples.get();
-        if (points.rows() != samples.size() || points.cols() != samples.dimensions())
-            throw std::invalid_argument("Domain point cloud dimensions do not match its data matrix");
-
-        _storage.resize(samples.size());
-        const auto& x_as_rows = points.rowwise();
-
-        auto slots_it = _storage.begin();
-        auto row_it = x_as_rows.begin();
-        for (; slots_it != _storage.end() && row_it != x_as_rows.end(); ++slots_it, ++row_it) {
-            auto& slot = *slots_it;
-            const auto& row = *row_it;
-            slot = target(row);
+        cloud.resize(sampler.samples(dimensions), dimensions);
+        RowMatrixView cloud_ref{cloud};
+        sampler.fill(rng, cloud_ref);
+        for (u32 i = 0; i < dimensions; i++) {
+            const auto lo = lowers[i];
+            const auto up = uppers[i];
+            auto&& row = cloud.col(i);
+            row = lo + row * (up - lo);
         }
+        return PointCloud{std::move(cloud), std::move(lowers), std::move(uppers), rng.get_seed()};
     }
 
-  private:
-    Eigen::ArrayXd _storage;
-};
-
-class EmptyPointCloud : public DomainPointCloud {
-  public:
-    [[nodiscard]] u32 size() const noexcept override;
-    [[nodiscard]] u32 dimensions() const noexcept override;
-    [[nodiscard]] const Eigen::ArrayXX<f64>& get() const noexcept override;
-
-    explicit EmptyPointCloud(const u32 dimensions) : _dimensions(dimensions) {}
-
-  private:
-    const u32 _dimensions;
-    static Eigen::ArrayXX<f64> _empty_matrix;
-};
-
-class RandomPointCloud : public DomainPointCloud {
-  public:
-    [[nodiscard]] u32 size() const noexcept override;
-    [[nodiscard]] u32 dimensions() const noexcept override;
-    [[nodiscard]] const Eigen::ArrayXX<f64>& get() const noexcept override;
-
-    /// <summary>
-    /// Constructs a set of random samples in hypercube space
-    /// </summary>
-    /// <param name="samples">The number of samples</param>
-    /// <param name="dimensions">Dimensionality of the hypercube</param>
-    /// <param name="lower_bound">Desired lower bounds of cube; may be just a constant value</param>
-    /// <param name="upper_bound">Desired upper bounds of cube; may be just a constant value</param>
-    /// <param name="seed">Optional seed to fix random number generation</param>
-    template <Bounds Lower = ConstantBounds<>, Bounds Upper = ConstantBounds<>>
-    RandomPointCloud(const u32 samples, const u32 dimensions, const Lower lower_bound, const Upper upper_bound,
-                     const std::optional<u64> seed = std::nullopt) {
-        RandomGenerator rng;
-        if (seed.has_value())
-            rng.set_seed(*seed);
-
-        if (!((lower_bound.size() == std::nullopt || lower_bound.size() == dimensions) &&
-              (upper_bound.size() == std::nullopt || upper_bound.size() == dimensions)))
-            throw std::invalid_argument(
-                "Lower and upper bounds must have the same number of dimensions as the point cloud");
-
-        _samples.resize(samples, dimensions);
-
-        auto lower_bound_iter = lower_bound.begin();
-        auto upper_bound_iter = upper_bound.begin();
-        for (auto row : _samples.colwise()) {
-            auto lower = *lower_bound_iter++;
-            auto upper = *upper_bound_iter++;
-            std::span row_span{row.begin(), row.end()};
-            rng.gen_uniform_many(lower, upper, row_span);
-        }
+    template <Bound Lower, Bound Upper>
+    static PointCloud make_random_uniform(const u32 samples, const u32 dimensions, const Lower lower, const Upper upper,
+                                          const std::optional<u64> seed = std::nullopt) {
+        UniformSampler sampler{samples};
+        return make(sampler, dimensions, lower, upper, seed);
     }
 
-    RandomPointCloud(const u32 samples, const u32 dimensions, const f64 lower_bound, const f64 upper_bound,
-                     const std::optional<u64> seed = std::nullopt)
-        : RandomPointCloud(samples, dimensions, ConstantBounds{lower_bound}, ConstantBounds{upper_bound}, seed) {}
+    static PointCloud make_random_uniform(u32 samples, u32 dimensions, f64 lower, f64 upper,
+                                          std::optional<u64> seed = std::nullopt);
 
-  private:
-    Eigen::ArrayXX<f64> _samples;
-};
-
-class GridPointCloud : public DomainPointCloud {
-  public:
-    [[nodiscard]] u32 size() const noexcept override;
-    [[nodiscard]] u32 dimensions() const noexcept override;
-    [[nodiscard]] const Eigen::ArrayXX<f64>& get() const noexcept override;
-
-    template <Bounds Lower = ConstantBounds<>, Bounds Upper = ConstantBounds<>>
-    GridPointCloud(const u32 samples, const u32 dimensions, const Lower lower_bound, const Upper upper_bound) {
-        if (!((lower_bound.size() == std::nullopt || lower_bound.size() == dimensions) &&
-              (upper_bound.size() == std::nullopt || upper_bound.size() == dimensions)))
-            throw std::invalid_argument(
-                "Lower and upper bounds must have the same number of dimensions as the point cloud");
-
-        _samples.resize(samples, dimensions);
-
-        auto lower_bound_iter = lower_bound.begin();
-        auto upper_bound_iter = upper_bound.begin();
-        for (auto&& row : _samples.colwise()) {
-            auto lower = *lower_bound_iter++;
-            auto upper = *upper_bound_iter++;
-            row.setLinSpaced(lower, upper);
-        }
+    template <Bound Lower, Bound Upper>
+    static PointCloud make_grid(const u32 samples_per_dimension, const u32 dimensions, const Lower lower, const Upper upper) {
+        GridSampler sampler{samples_per_dimension};
+        return make(sampler, dimensions, lower, upper);
     }
 
-    GridPointCloud(const u32 samples, const u32 dimensions, const f64 lower, const f64 upper)
-        : GridPointCloud(samples, dimensions, ConstantBounds{lower}, ConstantBounds{upper}) {}
+    static PointCloud make_grid(u32 samples_per_dimension, u32 dimensions, f64 lower, f64 upper);
+
+    static PointCloud make_unit_grid(u32 samples_per_dimensions, u32 dimensions);
 
   private:
-    Eigen::ArrayXX<f64> _samples;
+    PointCloud(RowMatrix xs, Vector lower_bound, Vector upper_bound, u64 seed);
 };
 } // namespace orograph
 

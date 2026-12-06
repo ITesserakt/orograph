@@ -2,7 +2,7 @@
 #define OROGRAPH_DISTRIBUTION_H
 
 #include "feature.h"
-#include "sample.h"
+#include "observation.h"
 #include "variant.h"
 
 namespace orograph::features {
@@ -23,7 +23,7 @@ class Distribution {
     enum class Error { NotEnoughObservations, ConstantValue };
     using Output = result<FeatureSet, Error>;
 
-    Output evaluate(const Observations<>& observations) noexcept;
+    Output evaluate(const Observations& observations) noexcept;
 
     explicit Distribution(const bool biased = false, const f64 scale_tolerance = 0.0) noexcept
         : _scale_tolerance(scale_tolerance), _biased(biased) {}

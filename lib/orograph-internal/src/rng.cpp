@@ -7,32 +7,35 @@
 
 namespace orograph {
 struct RandomGenerator::impl {
+    u32 seed;
     std::mt19937_64 inner;
 
-    impl() : inner(std::random_device{}()) {}
-
-    explicit impl(const u64 seed) : inner(seed) {}
+    impl() : seed(std::random_device{}()), inner(seed) {}
+    explicit impl(const u64 seed) : seed(seed), inner(seed) {}
 };
+
+u64 RandomGenerator::operator()() noexcept { return deref().inner(); }
 
 RandomGenerator::RandomGenerator() noexcept : _impl(std::make_unique<impl>()) {};
 RandomGenerator::RandomGenerator(const u64 seed) noexcept : _impl(std::make_unique<impl>(seed)) {}
+RandomGenerator::RandomGenerator(std::optional<u64> seed) noexcept : _impl(nullptr) {
+    if (seed.has_value())
+        _impl = std::make_unique<impl>(*seed);
+    else
+        _impl = std::make_unique<impl>();
+}
 RandomGenerator::~RandomGenerator() = default;
 
 RandomGenerator::impl& RandomGenerator::deref() noexcept { return *this->_impl; }
 
-void RandomGenerator::set_seed(const u64 seed) noexcept { deref().inner.seed(seed); }
-
-u32 RandomGenerator::next_u32() noexcept {
-    const u64 next = deref().inner();
-    return static_cast<u32>(next);
+void RandomGenerator::set_seed(const u64 seed) noexcept {
+    deref().seed = seed;
+    deref().inner.seed(seed);
 }
 
-i32 RandomGenerator::next_i32() noexcept {
-    const u64 next = deref().inner();
-    return static_cast<i32>(next);
-}
+u64 RandomGenerator::get_seed() const noexcept { return _impl->seed; }
 
-template <> f64 RandomGenerator::gen_uniform<double>(const f64 lower, const f64 upper) {
+f64 RandomGenerator::gen_uniform(const f64 lower, const f64 upper) {
     if (std::isnan(lower) || std::isnan(upper))
         return std::numeric_limits<f64>::quiet_NaN();
 
@@ -41,6 +44,19 @@ template <> f64 RandomGenerator::gen_uniform<double>(const f64 lower, const f64 
 
     std::uniform_real_distribution distribution{lower, upper};
     return distribution(deref().inner);
+}
+
+f64 RandomGenerator::gen_uniform() noexcept {
+    std::uniform_real_distribution distribution;
+    return distribution(deref().inner);
+}
+
+u32 RandomGenerator::next_u32() noexcept {
+    return static_cast<u32>(operator()());
+}
+
+i32 RandomGenerator::next_i32() noexcept {
+    return static_cast<i32>(operator()());
 }
 
 template <> void RandomGenerator::gen_uniform_many<double>(const f64 lower, const f64 upper, std::span<f64>& out) {
@@ -55,4 +71,7 @@ template <> void RandomGenerator::gen_uniform_many<double>(const f64 lower, cons
     std::uniform_real_distribution distribution{lower, upper};
     std::ranges::generate(out, [&distribution, &rng = deref().inner] { return distribution(rng); });
 }
+
+static_assert(RandomGenerator::min() == std::mt19937_64::min());
+static_assert(RandomGenerator::max() == std::mt19937_64::max());
 } // namespace orograph

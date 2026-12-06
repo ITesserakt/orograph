@@ -36,12 +36,12 @@ static f64 kurtosis(const f64 n, const f64 sum2, const f64 sum4, const bool bias
     return (n + 1) / (n - 2) * (n - 1) / (n - 3) * g2 - 3.0 * (n - 1) / (n - 2) * (n - 1) / (n - 3);
 }
 
-Distribution::Output Distribution::evaluate(const Observations<>& observations) noexcept {
-    const auto n = observations.size();
+Distribution::Output Distribution::evaluate(const Observations& observations) noexcept {
+    const auto n = observations.samples();
     if (n < 4)
         return unexpected{Error::NotEnoughObservations};
 
-    const auto& y = observations.get();
+    auto y = observations.as_single_objective();
     const auto mean = y.mean();
     const auto deviations = y - mean;
 
