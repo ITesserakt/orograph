@@ -24,13 +24,13 @@ TEST(multi_objective_observations_compiles) {
     const auto observations3 = Observations::make_multi_objective(cloud, 2, do_math_inplace);
 
     for (u32 sample = 0; sample < cloud.samples(); ++sample) {
-        auto x = cloud.Xs.row(sample);
-        auto y = observations1.Ys.row(sample);
+        auto x = cloud.xs().row(sample);
+        auto y = observations1.ys().row(sample);
 
         assert_eq(x[0] + x[2], y[0]);
         assert_eq(x[1] + x[3], y[1]);
     }
 
-    assert_((observations1.Ys == observations2.Ys).all());
-    assert_((observations2.Ys == observations3.Ys).all());
+    assert_((observations1.ys() == observations2.ys()).all());
+    assert_((observations2.ys() == observations3.ys()).all());
 }

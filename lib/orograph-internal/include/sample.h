@@ -80,18 +80,20 @@ class GridSampler : public Sampler {
     const u32 _levels;
 };
 
-struct PointCloud {
+class PointCloud {
+  public:
     /// <summary>
     /// Matrix of points in the domain space with shape (samples, dimensions)
     /// </summary>
-    const RowMatrix Xs;
-    const Vector lower_bound;
-    const Vector upper_bound;
+    [[nodiscard]] const RowMatrix& xs() const;
+    [[nodiscard]] const Vector& lower_bound() const;
+    [[nodiscard]] const Vector& upper_bound() const;
 
+    PointCloud() = delete;
     PointCloud(const PointCloud& other) = delete;
     PointCloud(PointCloud&& other) noexcept = default;
     PointCloud& operator=(const PointCloud& other) = delete;
-    PointCloud& operator=(PointCloud&& other) noexcept = delete;
+    PointCloud& operator=(PointCloud&& other) noexcept = default;
 
     [[nodiscard]] u32 samples() const noexcept;
     [[nodiscard]] u32 dimensions() const noexcept;
@@ -147,6 +149,10 @@ struct PointCloud {
     static PointCloud make_unit_grid(u32 samples_per_dimensions, u32 dimensions);
 
   private:
+    RowMatrix _xs;
+    Vector _lower_bound;
+    Vector _upper_bound;
+
     PointCloud(RowMatrix xs, Vector lower_bound, Vector upper_bound);
 };
 } // namespace orograph

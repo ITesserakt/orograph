@@ -61,10 +61,13 @@ void GridSampler::fill(RowMatrixView out) {
         }
     }
 }
+const RowMatrix& PointCloud::xs() const { return _xs; }
+const Vector& PointCloud::lower_bound() const { return _lower_bound; }
+const Vector& PointCloud::upper_bound() const { return _upper_bound; }
 
-u32 PointCloud::samples() const noexcept { return Xs.rows(); }
+u32 PointCloud::samples() const noexcept { return _xs.rows(); }
 
-u32 PointCloud::dimensions() const noexcept { return Xs.cols(); }
+u32 PointCloud::dimensions() const noexcept { return _xs.cols(); }
 
 PointCloud PointCloud::make_random_uniform(const u32 samples, const u32 dimensions, const f64 lower, const f64 upper,
                                            const std::optional<u64> seed) {
@@ -81,5 +84,5 @@ PointCloud PointCloud::make_unit_grid(const u32 samples_per_dimensions, const u3
 }
 
 PointCloud::PointCloud(RowMatrix xs, Vector lower_bound, Vector upper_bound)
-    : Xs(std::move(xs)), lower_bound(std::move(lower_bound)), upper_bound(std::move(upper_bound)) {}
+    : _xs(std::move(xs)), _lower_bound(std::move(lower_bound)), _upper_bound(std::move(upper_bound)) {}
 } // namespace orograph

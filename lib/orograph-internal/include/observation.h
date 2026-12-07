@@ -40,7 +40,7 @@ class TargetFunctionObserver : public Observer {
               const auto result = callable(in);
               *out.begin() = result;
           }),
-          _row_iterator(cloud.Xs.rowwise().begin()), _samples(cloud.samples()), _objectives(1) {}
+          _row_iterator(cloud.xs().rowwise().begin()), _samples(cloud.samples()), _objectives(1) {}
 
     template <MultiObjectiveCallable F>
     TargetFunctionObserver(const PointCloud& cloud, const u32 objectives, F callable)
@@ -49,27 +49,29 @@ class TargetFunctionObserver : public Observer {
               debug_assert(result.size() == objectives);
               out = result;
           }),
-          _row_iterator(cloud.Xs.rowwise().begin()), _samples(cloud.samples()), _objectives(objectives) {}
+          _row_iterator(cloud.xs().rowwise().begin()), _samples(cloud.samples()), _objectives(objectives) {}
 
     template <typename F>
         requires std::is_invocable_r_v<void, F, const ConstVectorView&, VectorView>
     TargetFunctionObserver(const PointCloud& cloud, const u32 objectives, F callable)
-        : _callable(callable), _row_iterator(cloud.Xs.rowwise().begin()), _samples(cloud.samples()),
+        : _callable(callable), _row_iterator(cloud.xs().rowwise().begin()), _samples(cloud.samples()),
           _objectives(objectives) {}
 
   private:
     std::function<void(const ConstVectorView&, VectorView)> _callable;
-    decltype(PointCloud::Xs.rowwise().begin()) _row_iterator;
+    decltype(std::declval<PointCloud>().xs().rowwise().begin()) _row_iterator;
     const u32 _samples;
     const u32 _objectives;
 };
 
-struct Observations {
+class Observations {
+  public:
     /// <summary>
     /// Matrix of observations from codomain space with shape (samples, objectives)
     /// </summary>
-    const Matrix Ys;
+    [[nodiscard]] const Matrix& ys() const;
 
+    Observations() = delete;
     Observations(const Observations& other) = delete;
     Observations(Observations&& other) noexcept = default;
     Observations& operator=(const Observations& other) = delete;
@@ -105,8 +107,7 @@ struct Observations {
         return Observations{std::move(ys)};
     }
 
-    template <typename F>
-    static Observations make_single_objective(const PointCloud& cloud, F callable) {
+    template <typename F> static Observations make_single_objective(const PointCloud& cloud, F callable) {
         TargetFunctionObserver observer{cloud, callable};
         return make(observer);
     }
@@ -118,7 +119,8 @@ struct Observations {
     }
 
   private:
-    explicit Observations(Matrix ys) : Ys(std::move(ys)) {}
+    Matrix _ys;
+    explicit Observations(Matrix ys) : _ys(std::move(ys)) {}
 };
 } // namespace orograph
 

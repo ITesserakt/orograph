@@ -16,16 +16,18 @@ void TargetFunctionObserver::fill_next(const VectorView out_view) {
     _callable(in_view, out_view);
 }
 
-u32 Observations::samples() const noexcept { return Ys.rows(); }
+const Matrix& Observations::ys() const { return _ys; }
 
-u32 Observations::objectives() const noexcept { return Ys.cols(); }
+u32 Observations::samples() const noexcept { return _ys.rows(); }
+
+u32 Observations::objectives() const noexcept { return _ys.cols(); }
 
 ConstVectorView Observations::as_single_objective() const {
     debug_assert(objectives() == 1);
-    return ConstVectorView{Ys.col(0)};
+    return ConstVectorView{_ys.col(0)};
 }
 
 ConstVectorView Observations::objective(const u32 index) const {
-    return ConstVectorView{Ys.col(index)};
+    return ConstVectorView{_ys.col(index)};
 }
 } // namespace orograph

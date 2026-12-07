@@ -14,7 +14,7 @@ TEST(random_sample_size_and_dimensions) {
 
     const PointCloud cloud = PointCloud::make_random_uniform(n_samples, n_dims, 0.0, 1.0);
 
-    const auto& samples = cloud.Xs;
+    const auto& samples = cloud.xs();
     assert_(samples.rows() == n_samples);
     assert_(samples.cols() == n_dims);
 
@@ -29,7 +29,7 @@ TEST(random_point_cloud_uses_bounds_per_dimension) {
     const SpanBound upper_bounds{std::span<f64>{upper}};
 
     const PointCloud cloud = PointCloud::make_random_uniform(2, 3, lower_bounds, upper_bounds);
-    const auto& samples = cloud.Xs;
+    const auto& samples = cloud.xs();
     for (Eigen::Index dimension = 0; dimension < samples.cols(); ++dimension) {
         assert_((samples.col(dimension) >= lower[dimension]).all());
         assert_((samples.col(dimension) <= upper[dimension]).all());
@@ -39,7 +39,7 @@ TEST(random_point_cloud_uses_bounds_per_dimension) {
     std::array upper_for_many_samples{-9.0, -19.0};
     const PointCloud many_samples =
         PointCloud::make_random_uniform(4, 2, SpanBound<>{lower_for_many_samples}, SpanBound<>{upper_for_many_samples});
-    const auto& many_sample_values = many_samples.Xs;
+    const auto& many_sample_values = many_samples.xs();
     for (Eigen::Index dimension = 0; dimension < many_sample_values.cols(); ++dimension) {
         assert_((many_sample_values.col(dimension) >= lower_for_many_samples[dimension]).all());
         assert_((many_sample_values.col(dimension) <= upper_for_many_samples[dimension]).all());
