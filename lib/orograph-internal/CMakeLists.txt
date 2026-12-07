@@ -6,6 +6,7 @@ add_library(orograph-internal OBJECT
         src/feature.cpp
         src/features/distribution.cpp
         src/better_assert.cpp
+        src/observation.cpp
 )
 target_include_directories(orograph-internal
         PUBLIC

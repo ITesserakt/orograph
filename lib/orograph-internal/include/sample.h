@@ -88,6 +88,11 @@ struct PointCloud {
     const Vector lower_bound;
     const Vector upper_bound;
 
+    PointCloud(const PointCloud& other) = delete;
+    PointCloud(PointCloud&& other) noexcept = default;
+    PointCloud& operator=(const PointCloud& other) = delete;
+    PointCloud& operator=(PointCloud&& other) noexcept = delete;
+
     [[nodiscard]] u32 samples() const noexcept;
     [[nodiscard]] u32 dimensions() const noexcept;
 

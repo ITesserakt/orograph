@@ -1,8 +1,6 @@
 #ifndef OROGRAPH_OBSERVATION_H
 #define OROGRAPH_OBSERVATION_H
 
-#include <Eigen/Dense>
-
 #include "better_assert.h"
 #include "platform.h"
 #include "sample.h"
@@ -11,44 +9,56 @@ namespace orograph {
 struct Observer {
     [[nodiscard]] virtual u32 size() const noexcept = 0;
     [[nodiscard]] virtual u32 objectives() const noexcept = 0;
-
     virtual void fill_next(VectorView row) = 0;
-
     virtual ~Observer() = default;
 };
 
 struct SingleObjectiveObserver : Observer {
     [[nodiscard]] u32 objectives() const noexcept final { return 1; }
-
     virtual f64 next() = 0;
-
-    void fill_next(VectorView row) override {
-        debug_assert_eq(row.size(), 1);
-        row[0] = next();
-    }
+    void fill_next(VectorView row) override;
 };
+
+template <typename F>
+concept SingleObjectiveCallable = std::is_invocable_r_v<f64, F, const ConstVectorView&>;
+
+template <typename F>
+concept MultiObjectiveCallable = requires {
+    { std::declval<std::invoke_result_t<F, const ConstVectorView&>>().size() } -> std::convertible_to<u32>;
+} && std::invocable<F, const ConstVectorView&>;
 
 class TargetFunctionObserver : public Observer {
   public:
-    [[nodiscard]] u32 size() const noexcept override { return _samples; }
-    [[nodiscard]] u32 objectives() const noexcept override { return _objectives; }
+    [[nodiscard]] u32 size() const noexcept override;
+    [[nodiscard]] u32 objectives() const noexcept override;
+    void fill_next(VectorView out_view) override;
 
-    void fill_next(const VectorView out_view) override {
-        const ConstVectorView in_view{*_row_iterator++};
-        _callable(in_view, out_view);
-    }
-
-    template <typename F>
-        requires std::is_invocable_r_v<f64, F, ConstVectorView>
+    template <SingleObjectiveCallable F>
     TargetFunctionObserver(const PointCloud& cloud, F callable)
-        : _callable([callable](ConstVectorView in, VectorView out) {
+        : _callable([callable](const ConstVectorView& in, VectorView out) mutable {
+              debug_assert(out.size() == 1);
               const auto result = callable(in);
               *out.begin() = result;
           }),
           _row_iterator(cloud.Xs.rowwise().begin()), _samples(cloud.samples()), _objectives(1) {}
 
+    template <MultiObjectiveCallable F>
+    TargetFunctionObserver(const PointCloud& cloud, const u32 objectives, F callable)
+        : _callable([callable](const ConstVectorView& in, VectorView out) mutable {
+              auto&& result = callable(in);
+              debug_assert(result.size() == objectives);
+              out = result;
+          }),
+          _row_iterator(cloud.Xs.rowwise().begin()), _samples(cloud.samples()), _objectives(objectives) {}
+
+    template <typename F>
+        requires std::is_invocable_r_v<void, F, const ConstVectorView&, VectorView>
+    TargetFunctionObserver(const PointCloud& cloud, const u32 objectives, F callable)
+        : _callable(callable), _row_iterator(cloud.Xs.rowwise().begin()), _samples(cloud.samples()),
+          _objectives(objectives) {}
+
   private:
-    std::function<void(ConstVectorView, VectorView)> _callable;
+    std::function<void(const ConstVectorView&, VectorView)> _callable;
     decltype(PointCloud::Xs.rowwise().begin()) _row_iterator;
     const u32 _samples;
     const u32 _objectives;
@@ -60,13 +70,16 @@ struct Observations {
     /// </summary>
     const Matrix Ys;
 
-    [[nodiscard]] u32 samples() const noexcept { return Ys.rows(); }
-    [[nodiscard]] u32 objectives() const noexcept { return Ys.cols(); }
+    Observations(const Observations& other) = delete;
+    Observations(Observations&& other) noexcept = default;
+    Observations& operator=(const Observations& other) = delete;
+    Observations& operator=(Observations&& other) noexcept = delete;
 
-    [[nodiscard]] ConstVectorView as_single_objective() const noexcept {
-        debug_assert(objectives() > 0);
-        return ConstVectorView{Ys.col(0)};
-    }
+    [[nodiscard]] u32 samples() const noexcept;
+    [[nodiscard]] u32 objectives() const noexcept;
+
+    [[nodiscard]] ConstVectorView as_single_objective() const;
+    [[nodiscard]] ConstVectorView objective(u32 index) const;
 
     template <std::derived_from<Observer> O> static Observations make(O& observer) {
         Matrix ys;
@@ -93,9 +106,14 @@ struct Observations {
     }
 
     template <typename F>
-        requires std::is_invocable_r_v<f64, F, ConstVectorView>
     static Observations make_single_objective(const PointCloud& cloud, F callable) {
         TargetFunctionObserver observer{cloud, callable};
+        return make(observer);
+    }
+
+    template <typename F>
+    static Observations make_multi_objective(const PointCloud& cloud, const u32 dimensions, F callable) {
+        TargetFunctionObserver observer{cloud, dimensions, callable};
         return make(observer);
     }
 
