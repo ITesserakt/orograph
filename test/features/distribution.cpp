@@ -28,7 +28,7 @@ TEST(no_skewness_set_unbiased) {
     const Observations observations = Observations::make_single_objective(cloud, [](auto row) { return row.sum(); });
 
     features::Distribution set_evaluator;
-    const auto result = set_evaluator.evaluate(observations);
+    const auto result = set_evaluator.evaluate(observations.as_single_objective());
     const auto& features = result.value();
 
     assert_approx_eq(features.skewness, 0.0, 1e-15);
@@ -40,7 +40,7 @@ TEST(no_skewness_set_biased) {
     const Observations observations = Observations::make_single_objective(cloud, [](auto row) { return row.sum(); });
 
     features::Distribution set_evaluator{true};
-    const auto result = set_evaluator.evaluate(observations);
+    const auto result = set_evaluator.evaluate(observations.as_single_objective());
     const auto& features = result.value();
 
     assert_approx_eq(features.skewness, 0.0, 1e-15);
@@ -53,7 +53,7 @@ TEST(asymmetric_distribution_properties) {
         Observations::make_single_objective(cloud, [](auto row) { return row.pow(2).sum(); });
 
     features::Distribution set_evaluator;
-    const auto result = set_evaluator.evaluate(observations);
+    const auto result = set_evaluator.evaluate(observations.as_single_objective());
     const auto& features = result.value();
 
     assert_approx_eq(features.skewness, 0.7832855844850838, 1e-3);
@@ -65,21 +65,12 @@ TEST(gaussian_distribution_properties) {
     const Observations observations = Observations::make(observer);
 
     features::Distribution set_evaluator;
-    const auto result = set_evaluator.evaluate(observations);
+    const auto result = set_evaluator.evaluate(observations.as_single_objective());
 
     const auto& features = result.value();
 
     assert_approx_eq(features.skewness, 0.0, 1e-1);
     assert_approx_eq(features.kurtosis, 0.0, 1e-1);
-
-    assert_approx_eq(*features["skewness"], 0.0, 1e-1);
-    assert_approx_eq(*features["kurtosis"], 0.0, 1e-1);
-
-    assert_approx_eq(*features[0], 0.0, 1e-1);
-    assert_approx_eq(*features[1], 0.0, 1e-1);
-
-    assert_none(features["non existent"]);
-    assert_none(features[-1]);
 }
 
 TEST(constant_distribution_properties) {
@@ -87,7 +78,7 @@ TEST(constant_distribution_properties) {
     const Observations observations = Observations::make_single_objective(cloud, [](auto) { return 1.0; });
 
     features::Distribution set_evaluator;
-    const auto result = set_evaluator.evaluate(observations);
+    const auto result = set_evaluator.evaluate(observations.as_single_objective());
     const auto& error = result.error();
 
     assert_(error == features::Distribution::Error::ConstantValue);

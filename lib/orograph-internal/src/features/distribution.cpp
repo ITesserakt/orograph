@@ -2,24 +2,6 @@
 #include <iostream>
 
 namespace orograph::features {
-std::optional<f64> DistributionFeatureSet::operator[](const std::string_view name) const noexcept {
-    if (name == "skewness")
-        return this->skewness;
-    if (name == "kurtosis")
-        return this->kurtosis;
-    return std::nullopt;
-}
-
-std::optional<f64> DistributionFeatureSet::operator[](const usize index) const noexcept {
-    if (index == 0)
-        return this->skewness;
-    if (index == 1)
-        return this->kurtosis;
-    return std::nullopt;
-}
-
-usize DistributionFeatureSet::amount() const noexcept { return 2; }
-
 // https://docs.scipy.org/doc/scipy-1.18.0/reference/generated/scipy.stats.skew.html
 static f64 skewness(const f64 n, const f64 sum2, const f64 sum3, const bool biased) noexcept {
     const auto g1 = std::sqrt(n) * sum3 / std::sqrt(sum2) / sum2;
@@ -36,14 +18,13 @@ static f64 kurtosis(const f64 n, const f64 sum2, const f64 sum4, const bool bias
     return (n + 1) / (n - 2) * (n - 1) / (n - 3) * g2 - 3.0 * (n - 1) / (n - 2) * (n - 1) / (n - 3);
 }
 
-Distribution::Output Distribution::evaluate(const Observations& observations) noexcept {
-    const auto n = observations.samples();
+Distribution::Output Distribution::evaluate(const ObjectiveValues& ys) noexcept {
+    const auto n = ys.samples();
     if (n < 4)
         return unexpected{Error::NotEnoughObservations};
 
-    auto y = observations.as_single_objective();
-    const auto mean = y.mean();
-    const auto deviations = y - mean;
+    const auto mean = ys.mean();
+    const auto deviations = ys - mean;
 
     const auto scale = deviations.abs().maxCoeff();
     if (scale <= _scale_tolerance * std::max(1.0, mean))
@@ -56,6 +37,6 @@ Distribution::Output Distribution::evaluate(const Observations& observations) no
     const auto sum3 = centered.pow(3).sum();
     const auto sum4 = centered.pow(4).sum();
 
-    return DistributionFeatureSet{skewness(n, sum2, sum3, _biased), kurtosis(n, sum2, sum4, _biased)};
+    return FeatureSet{.skewness = skewness(n, sum2, sum3, _biased), .kurtosis = kurtosis(n, sum2, sum4, _biased)};
 }
 } // namespace orograph::features

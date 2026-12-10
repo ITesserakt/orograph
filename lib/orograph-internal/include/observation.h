@@ -64,6 +64,12 @@ class TargetFunctionObserver : public Observer {
     const u32 _objectives;
 };
 
+struct ObjectiveValues : Eigen::Block<const Matrix, Eigen::Dynamic, 1, true> {
+    explicit ObjectiveValues(const Block& objective) : Block(objective) {}
+
+    [[nodiscard]] u32 samples() const noexcept;
+};
+
 class Observations {
   public:
     /// <summary>
@@ -80,8 +86,8 @@ class Observations {
     [[nodiscard]] u32 samples() const noexcept;
     [[nodiscard]] u32 objectives() const noexcept;
 
-    [[nodiscard]] ConstVectorView as_single_objective() const;
-    [[nodiscard]] ConstVectorView objective(u32 index) const;
+    [[nodiscard]] ObjectiveValues as_single_objective() const;
+    [[nodiscard]] ObjectiveValues objective(u32 index) const;
 
     template <std::derived_from<Observer> O> static Observations make(O& observer) {
         Matrix ys;
