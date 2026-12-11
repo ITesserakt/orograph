@@ -1,14 +1,17 @@
 #ifndef OROGRAPH_DISTRIBUTION_H
 #define OROGRAPH_DISTRIBUTION_H
 
-#include "feature.h"
 #include "observation.h"
 #include "variant.h"
 
 namespace orograph::features {
 class Distribution {
   public:
-    struct FeatureSet { f64 skewness, kurtosis; };
+    struct FeatureSet {
+        f64 skewness, kurtosis;
+
+        friend std::ostream& operator<<(std::ostream& os, const FeatureSet& obj);
+    };
     enum class Error { NotEnoughObservations, ConstantValue };
     using Output = result<FeatureSet, Error>;
 

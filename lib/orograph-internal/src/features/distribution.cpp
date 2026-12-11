@@ -1,5 +1,7 @@
+#include <ostream>
+
 #include "features/distribution.h"
-#include <iostream>
+#include "formatters.h"
 
 namespace orograph::features {
 // https://docs.scipy.org/doc/scipy-1.18.0/reference/generated/scipy.stats.skew.html
@@ -38,5 +40,9 @@ Distribution::Output Distribution::evaluate(const ObjectiveValues& ys) noexcept 
     const auto sum4 = centered.pow(4).sum();
 
     return FeatureSet{.skewness = skewness(n, sum2, sum3, _biased), .kurtosis = kurtosis(n, sum2, sum4, _biased)};
+}
+
+std::ostream& operator<<(std::ostream& os, const Distribution::FeatureSet& obj) {
+    return print(os, "Distribution::FeatureSet {{ skewness: {}, kurtosis: {} }}", obj.skewness, obj.kurtosis);
 }
 } // namespace orograph::features
