@@ -12,7 +12,7 @@ using namespace orograph;
 class StandardNormalObserver : public SingleObjectiveObserver {
   public:
     [[nodiscard]] u32 size() const noexcept override { return _size; }
-    f64 next() override { return _distribution(_rng); }
+    f64 next() override { return _rng.gen_normal(); }
 
     explicit StandardNormalObserver(const u32 size, const std::optional<u64> seed = std::nullopt)
         : _size(size), _rng(seed) {}
@@ -20,7 +20,6 @@ class StandardNormalObserver : public SingleObjectiveObserver {
   private:
     u32 _size;
     RandomGenerator _rng;
-    std::normal_distribution<> _distribution;
 };
 
 TEST(no_skewness_set_unbiased) {
@@ -61,7 +60,7 @@ TEST(asymmetric_distribution_properties) {
 }
 
 TEST(gaussian_distribution_properties) {
-    StandardNormalObserver observer{1001, 42};
+    StandardNormalObserver observer{1001, 0};
     const Observations observations = Observations::make(observer);
 
     features::Distribution set_evaluator;

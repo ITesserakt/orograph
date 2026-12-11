@@ -46,8 +46,24 @@ f64 RandomGenerator::gen_uniform(const f64 lower, const f64 upper) {
     return distribution(deref().inner);
 }
 
+f64 RandomGenerator::gen_normal(const f64 mean, const f64 stddev) {
+    if (std::isnan(mean) || std::isnan(stddev))
+        return std::numeric_limits<f64>::quiet_NaN();
+
+    if (!std::isfinite(mean) || !std::isfinite(stddev))
+        throw std::invalid_argument{"Invalid range"};
+
+    std::normal_distribution distribution{mean, stddev};
+    return distribution(deref().inner);
+}
+
 f64 RandomGenerator::gen_uniform() noexcept {
     std::uniform_real_distribution distribution;
+    return distribution(deref().inner);
+}
+
+f64 RandomGenerator::gen_normal() noexcept {
+    std::normal_distribution distribution;
     return distribution(deref().inner);
 }
 

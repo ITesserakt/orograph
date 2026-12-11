@@ -15,7 +15,9 @@ class RandomGenerator {
     [[nodiscard]] u64 get_seed() const noexcept;
 
     f64 gen_uniform(f64 lower, f64 upper);
+    f64 gen_normal(f64 mean, f64 stddev);
     f64 gen_uniform() noexcept;
+    f64 gen_normal() noexcept;
 
     template <typename T> void gen_uniform_many(T lower, T upper, std::span<T>& out) {
         for (auto& item : out) {
