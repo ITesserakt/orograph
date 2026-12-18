@@ -6,6 +6,7 @@
 // Retrieved 2026-12-10, License - CC BY-SA 4.0
 
 #include <Eigen/Eigen>
+#include <format>
 #include <iostream>
 
 namespace orograph {
@@ -40,9 +41,18 @@ static const auto debuggingFormat =
     Eigen::IOFormat(Eigen::FullPrecision, Eigen::DontAlignCols, " ", "\n", "", "", "\n", "");
 
 template <typename T>
-concept StreamFormattable = requires(const T t, std::ostream& os) {
-    { os << t } -> std::same_as<std::ostream&>;
+concept StreamFormattable = requires(T&& t, std::ostream& os) {
+    { os << std::forward<T>(t) } -> std::same_as<std::ostream&>;
 };
+
+template <typename T>
+concept FmtFormattable =
+    requires(T&& t, std::formatter<std::remove_cvref_t<T>> fmt, const std::formatter<std::remove_cvref_t<T>> cfmt,
+             std::format_parse_context pc, std::format_context fc) {
+        requires std::semiregular<std::formatter<std::remove_cvref_t<T>>>;
+        { fmt.parse(pc) } -> std::same_as<typename decltype(pc)::iterator>;
+        { cfmt.format(t, fc) } -> std::same_as<typename decltype(fc)::iterator>;
+    };
 
 template <StreamFormattable T, StreamFormattable... Manipulators> struct ostream_formatter_wrapper {
     std::tuple<Manipulators&&...> manipulators;
@@ -56,7 +66,77 @@ template <StreamFormattable T, StreamFormattable... Manipulators>
 ostream_formatter_wrapper<T, Manipulators...> streamed(const T& value, Manipulators&&... manipulators) {
     return {.manipulators = std::forward_as_tuple(manipulators...), .ref = value};
 }
+
+class [[nodiscard]] sink {
+  public:
+    template <typename T> sink(T& ctx) : _state(Start) {
+        _ptr = static_cast<void*>(&ctx);
+        _vformat_to = [](void* ptr, std::string_view fmt, std::format_args args) {
+            T& ctx = *static_cast<T*>(ptr);
+            std::vformat_to(ctx.out(), fmt, args);
+        };
+    }
+
+    sink(const sink& other) = delete;
+    sink(sink&& other) noexcept = delete;
+    sink& operator=(const sink& other) = delete;
+    sink& operator=(sink&& other) noexcept = delete;
+
+    sink& name(std::string_view name) {
+        if (_state != Start)
+            throw std::runtime_error{err};
+
+        _state = Name;
+        vformat_to("{} {{ ", name);
+        return *this;
+    }
+
+    template <typename T> sink& field(std::string_view name, const T& value, std::format_string<const T&> fmt = "{}") {
+        if (_state == Name)
+            _state = Fields;
+        else if (_state == Fields)
+            vformat_to(", ");
+        else
+            throw std::runtime_error{err};
+
+        vformat_to("{}: ", name);
+        vformat_to(fmt, value);
+        return *this;
+    }
+
+    ~sink() { vformat_to(" }}"); }
+
+  private:
+    constexpr static auto err{"When using debug formatter, you must set structure name first and once"};
+    enum { Start, Name, Fields } _state;
+    void* _ptr;
+    void (*_vformat_to)(void*, std::string_view, std::format_args);
+
+    template <typename... Args> void vformat_to(std::format_string<Args...> fmt, Args&&... args) {
+        _vformat_to(_ptr, fmt.get(), std::make_format_args(args...));
+    }
+};
+
+template <typename T> struct debug_formatter : std::formatter<std::string_view> {
+    debug_formatter() = default;
+    virtual sink& format(const T& value, sink& sink) const = 0;
+    virtual ~debug_formatter() = default;
+};
 } // namespace fmt
+
+
+#define DEBUG_FMT(type)                                                                                                \
+    template <> struct std::formatter<type> : orograph::fmt::debug_formatter<type> {                                   \
+        orograph::fmt::sink& format(const type& value, orograph::fmt::sink& ctx) const override;                       \
+                                                                                                                       \
+        auto format(const type& value, auto& ctx) const {                                                              \
+            orograph::fmt::sink s{ctx};                                                                                \
+            format(value, s);                                                                                          \
+            return ctx.out();                                                                                          \
+        }                                                                                                              \
+    };                                                                                                                 \
+    static_assert(orograph::fmt::FmtFormattable<type>);                                                                \
+    inline orograph::fmt::sink& std::formatter<type>::format(const type& value, orograph::fmt::sink& ctx) const
 
 namespace io {
 template <typename... Args> std::ostream& fprint(std::ostream& os, std::format_string<Args...> fmt, Args&&... args) {
@@ -139,4 +219,6 @@ struct std::formatter<orograph::fmt::ostream_formatter_wrapper<T, Manipulators..
         return std::format_to(ctx.out(), "{}", oss.view());
     }
 };
+
+static_assert(orograph::fmt::FmtFormattable<orograph::fmt::ostream_formatter_wrapper<int>>);
 #endif // OROGRAPH_FORMATTERS_H

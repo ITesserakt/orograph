@@ -1,6 +1,7 @@
 #ifndef OROGRAPH_DISTRIBUTION_H
 #define OROGRAPH_DISTRIBUTION_H
 
+#include "formatters.h"
 #include "observation.h"
 #include "variant.h"
 
@@ -9,8 +10,6 @@ class Distribution {
   public:
     struct FeatureSet {
         f64 skewness, kurtosis;
-
-        friend std::ostream& operator<<(std::ostream& os, const FeatureSet& obj);
     };
     enum class Error { NotEnoughObservations, ConstantValue };
     using Output = result<FeatureSet, Error>;
@@ -26,5 +25,9 @@ class Distribution {
     bool _biased;
 };
 } // namespace orograph::features
+
+DEBUG_FMT(orograph::features::Distribution::FeatureSet) {
+    return ctx.name("Distribution::FeatureSet").field("skewness", value.skewness).field("kurtosis", value.kurtosis);
+}
 
 #endif // OROGRAPH_DISTRIBUTION_H

@@ -41,8 +41,4 @@ Distribution::Output Distribution::evaluate(const ObjectiveValues& ys) noexcept 
 
     return FeatureSet{.skewness = skewness(n, sum2, sum3, _biased), .kurtosis = kurtosis(n, sum2, sum4, _biased)};
 }
-
-std::ostream& operator<<(std::ostream& os, const Distribution::FeatureSet& obj) {
-    return io::fprint(os, "Distribution::FeatureSet {{ skewness: {}, kurtosis: {} }}", obj.skewness, obj.kurtosis);
-}
 } // namespace orograph::features

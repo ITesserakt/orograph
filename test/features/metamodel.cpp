@@ -27,10 +27,10 @@ TEST(metamodel_features) {
 TEST(approximate_polynomial_3rd) {
     const PointCloud cloud = PointCloud::make_random_uniform(10, 1, -5.0, 5.0);
 
-    // y = 3x^3 - 10x^2 + x
+    // y = 3x^3 - 10x^2 + x - 0.5
     const Observations observations = Observations::make_single_objective(cloud, [](const auto& row) {
         const f64 x = row(0);
-        return x * x * x * 3.0 - 10.0 * x * x + x;
+        return x * x * x * 3.0 - 10.0 * x * x + x - 0.5;
     });
 
     features::Metamodel metamodel{};
@@ -46,10 +46,10 @@ TEST(approximate_polynomial_3rd) {
 TEST(approximate_polynomial_2nd) {
     const PointCloud cloud = PointCloud::make_random_uniform(10, 1, -5.0, 5.0);
 
-    // y = -10x^2 + x
+    // y = -10x^2 + x - 0.5
     const Observations observations = Observations::make_single_objective(cloud, [](const auto& row) {
         const f64 x = row(0);
-        return -10.0 * x * x + x;
+        return -10.0 * x * x + x - 0.5;
     });
 
     features::Metamodel metamodel{};

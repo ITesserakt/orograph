@@ -82,3 +82,10 @@ TEST(constant_distribution_properties) {
 
     assert_(error == features::Distribution::Error::ConstantValue);
 }
+
+TEST(fmt_impl) {
+    features::Distribution::FeatureSet set{.skewness = 0.111111, .kurtosis = 0.2};
+
+    const std::string text = std::format("{}", set);
+    assert_(text == "Distribution::FeatureSet { skewness: 0.111111, kurtosis: 0.2 }");
+}

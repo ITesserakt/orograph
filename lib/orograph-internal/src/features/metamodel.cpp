@@ -3,16 +3,13 @@
 #include "features/metamodel.h"
 #include "formatters.h"
 
-namespace orograph::features {
+using orograph::f64;
+
 struct PolynomialRegression {
     Eigen::VectorXd weights;
     f64 bias;
 
     template <typename T> auto operator()(const T& x) const noexcept { return bias + weights.dot(x); }
-
-    friend std::ostream& operator<<(std::ostream& os, const PolynomialRegression& obj) {
-        return io::fprint(os, "PolynomialRegression {{ weights: [{:slf}], bias: {} }}", obj.weights, obj.bias);
-    }
 
     // TODO: normalize A and b and denormalize resulting model back
     //       normalizations means mean(object) == 0, std(object) = 1
@@ -51,6 +48,11 @@ struct PolynomialRegression {
     }
 };
 
+DEBUG_FMT(PolynomialRegression) {
+    return ctx.name("PolynomialRegression").field("weights", value.weights, "[{:slf}]").field("bias", value.bias);
+}
+
+namespace orograph::features {
 Metamodel::Output Metamodel::evaluate(const PointCloud& cloud, const ObjectiveValues& ys) {
     assert_eq(cloud.samples(), ys.samples());
     const auto n = ys.samples();
@@ -67,7 +69,7 @@ Metamodel::Output Metamodel::evaluate(const PointCloud& cloud, const ObjectiveVa
     const PolynomialRegression cubic_model{_decomposition, _design, ys.matrix()};
     const auto cubic_r2 = cubic_model.r2(_design, ys, _adjusted);
 
-    std::cout << linear_model << std::endl << quadratic_model << std::endl << cubic_model << std::endl;
+    io::println("{}\n{}\n{}", linear_model, quadratic_model, cubic_model);
 
     return FeatureSet{.linear_r2 = linear_model.r2(cloud.xs(), ys, _adjusted),
                       .linear_bias = linear_model.bias,
@@ -115,13 +117,5 @@ Eigen::MatrixXd& Metamodel::build_design_matrix(const RowMatrix& xs, const u32 d
         generate_degree(_design, current_col, 0, k, 0, d, Eigen::ArrayXd::Ones(n), xs);
     }
     return _design;
-}
-
-std::ostream& operator<<(std::ostream& os, const Metamodel::FeatureSet& obj) {
-    return io::fprint(
-        os,
-        "Metamodel::FeatureSet {{\n\tlinear_r2: {},\n\tlinear_bias: {},\n\tquadratic_r2: {},\n\tquadratic_bias: {},\n\t"
-        "cubic_r2: {},\n\tcubic_bias: {}\n}}",
-        obj.linear_r2, obj.linear_bias, obj.quadratic_r2, obj.quadratic_bias, obj.cubic_r2, obj.cubic_bias);
 }
 } // namespace orograph::features
