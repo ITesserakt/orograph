@@ -62,7 +62,7 @@ class DesignBuilder {
     void next_degree() {
         const u32 n = _x.rows();
         const u32 p = _x.cols();
-        const u8 next_degree = _degree + 1;
+        const u32 next_degree = _degree + 1;
 
         if (next_degree == 1) {
             _phi.conservativeResize(Eigen::NoChange, 1 + p);
@@ -84,8 +84,8 @@ class DesignBuilder {
   private:
     Eigen::MatrixXd _phi;
     const RowMatrix& _x;
-    u8 _degree = 0;
-    u8 _prev_start = 0;
+    u32 _degree = 0;
+    u32 _prev_start = 0;
 };
 
 Metamodel::Output Metamodel::evaluate(const PointCloud& cloud, const ObjectiveValues& ys) {
