@@ -18,10 +18,9 @@ struct PolynomialRegression {
     //       normalizations means mean(object) == 0, std(object) = 1
     template <typename X, typename Y>
     PolynomialRegression(Eigen::LDLT<Eigen::MatrixXd, Eigen::Upper>& decomposition, const X& x, const Y& y) {
-        const auto n_recip = 1.0 / static_cast<f64>(y.rows());
         decomposition.compute(x.transpose() * x);
         weights = decomposition.solve(x.transpose() * y);
-        bias = y.sum() * n_recip - weights.dot(x.colwise().sum()) * n_recip;
+        bias = y.mean() - weights.dot(x.colwise().mean());
     }
 
     template <typename X, typename Y> [[nodiscard]] f64 r2(const X& x, const Y& y, const bool adjusted) const noexcept {
