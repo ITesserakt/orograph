@@ -3,8 +3,12 @@
 #include <chrono>
 #include <iostream>
 #include <ostream>
+#include <ranges>
 
 #include "better_assert.h"
+#include "formatters.h"
+
+using namespace orograph;
 
 static std::vector<TestCase> tests;
 
@@ -25,21 +29,20 @@ class TestRunner {
     };
 
     template <typename T> static bool report_failure(const TestCase& test_case, const T& message) {
-        std::cerr << "Running test " << test_case.name;
+        io::eprint("Running test {}", test_case.name);
         if (!test_case.extras.is_should_panic()) {
-            std::cerr << "... FAIL [" << message << "]" << std::endl;
+            io::eprintln("... FAIL [{}]", message);
             return false;
         }
 
         const auto expected_message = std::get_if<std::string_view>(&test_case.extras.should_panic);
         if (!expected_message) {
-            std::cerr << "... OK [panicked]" << std::endl;
+            io::eprintln("... OK [panicked]");
             return true;
         }
 
         if (*expected_message != std::string_view{message}) {
-            std::cerr << "... FAIL [" << message << "], but expected different panic message: " << *expected_message
-                      << std::endl;
+            io::eprintln("... FAIL [{}], but expected different panic message: {}", message, *expected_message);
             return false;
         }
         std::cerr << "... OK [panicked]" << std::endl;
@@ -60,13 +63,13 @@ class TestRunner {
         const IncreaseTotal _{this->total_tests};
 
         if (std::holds_alternative<bool>(test_case.extras.ignored) && std::get<bool>(test_case.extras.ignored)) {
-            std::cerr << "Running test " << test_case.name << "... SKIP" << std::endl;
+            io::eprintln("Running test {}... SKIP", test_case.name);
             this->successes++;
             return Outcome::Succeeded;
         }
         if (std::holds_alternative<std::string_view>(test_case.extras.ignored)) {
-            std::cerr << "Running test " << test_case.name << "... SKIP ("
-                      << std::get<std::string_view>(test_case.extras.ignored) << ")" << std::endl;
+            io::eprintln("Running test {}... SKIP ({})", test_case.name,
+                     std::get<std::string_view>(test_case.extras.ignored));
             this->successes++;
             return Outcome::Succeeded;
         }
@@ -75,11 +78,10 @@ class TestRunner {
         try {
             test_case.run();
             const auto elapsed = high_resolution_clock::now();
-            std::cerr << "Running test " << test_case.name << "... OK [" << duration_cast<milliseconds>(elapsed - now)
-                      << "]" << std::endl;
-        } catch (orograph::AssertionError& error) {
-            std::cerr << "Running test " << test_case.name << "... FAIL [Assertion]" << std::endl
-                      << "\t" << error.what() << std::endl;
+            io::eprintln("Running test {}... OK [{}]", test_case.name, duration_cast<milliseconds>(elapsed - now));
+        } catch (AssertionError& error) {
+            io::eprintln("Running test {}... FAIL [Assertion]", test_case.name);
+            io::eprintln("\t{}", error.what());
             return Outcome::Failed;
         } catch (const char* ex) {
             if (report_failure(test_case, ex))
@@ -91,8 +93,8 @@ class TestRunner {
             return Outcome::Failed;
         }
         if (test_case.extras.is_should_panic()) {
-            std::cerr << "Running test " << test_case.name << "... FAIL [No panic]" << std::endl
-                      << "\tTest should produce panic" << std::endl;
+            io::eprintln("Running test {}... FAIL [No panic]", test_case.name);
+            io::eprintln("\tTest should produce panic");
             return Outcome::Failed;
         }
         this->successes++;
@@ -129,28 +131,33 @@ class TestRunner {
     [[nodiscard]] unsigned int successive_runs() const { return this->successes; }
 
     friend std::ostream& operator<<(std::ostream& os, const TestRunner& obj) {
-        for (const auto& test : obj.test_cases) {
-            os << " - " << test.name;
+        using namespace std::views;
 
-            std::vector<std::string_view> properties{};
-            if (test.extras.is_ignored())
-                properties.emplace_back("ignored");
-            if (test.extras.is_should_panic())
-                properties.emplace_back("should panic");
-            if (!properties.empty()) {
+        for (const auto& test : obj.test_cases) {
+            io::fprint(os, " - {}", test.name);
+
+            const std::array properties{
+                std::pair{     test.extras.is_ignored(),      "ignored"},
+                std::pair{test.extras.is_should_panic(), "should_panic"}
+            };
+            auto properties_it = properties | filter([](const auto pair) { return pair.first; }) |
+                                 transform([](const auto pair) { return pair.second; });
+            if (!properties_it.empty()) {
                 bool first = true;
-                for (const auto& property : properties) {
+                io::fprint(os, " [");
+                for (auto item : properties_it) {
                     if (first) {
                         first = false;
-                        os << " [" << property;
+                        io::fprint(os, "{}", item);
                     } else {
-                        os << ", " << property;
+                        io::fprint(os, ", {}", item);
                     }
                 }
-                os << "]";
+                io::fprint(os, "]");
             }
 
-            os << std::endl << "    at " << test.file.native() << ":" << test.line << std::endl;
+            io::fprintln(os);
+            io::fprintln(os, "\tat {}:{}:{}", test.location.file_name(), test.location.line(), test.location.column());
         }
         return os;
     }
@@ -167,7 +174,8 @@ static bool flag_passed(const int argc, char** argv, const std::string_view flag
 int main(const int argc, char* argv[]) {
     TestRunner runner;
     if (argc < 2) {
-        std::cout << "Available tests: " << std::endl << runner;
+        io::println("Available tests: ");
+        io::println("{}", fmt::streamed(runner));
         return 0;
     }
 
@@ -186,7 +194,7 @@ int main(const int argc, char* argv[]) {
     } else if (const auto test = runner.get_test_by_name(arg, exact)) {
         outcome = runner.run_test(*test);
     } else {
-        std::cerr << "Test not found: " << arg << std::endl;
+        io::eprintln("Test not found: {}", arg);
         outcome = TestRunner::Outcome::Failed;
     }
 

@@ -11,7 +11,7 @@ struct PolynomialRegression {
     template <typename T> auto operator()(const T& x) const noexcept { return bias + weights.dot(x); }
 
     friend std::ostream& operator<<(std::ostream& os, const PolynomialRegression& obj) {
-        return print(os, "PolynomialRegression {{ weights: [{:slf}], bias: {} }}", obj.weights, obj.bias);
+        return io::fprint(os, "PolynomialRegression {{ weights: [{:slf}], bias: {} }}", obj.weights, obj.bias);
     }
 
     // TODO: normalize A and b and denormalize resulting model back
@@ -119,7 +119,7 @@ Eigen::MatrixXd& Metamodel::build_design_matrix(const RowMatrix& xs, const u32 d
 }
 
 std::ostream& operator<<(std::ostream& os, const Metamodel::FeatureSet& obj) {
-    return print(
+    return io::fprint(
         os,
         "Metamodel::FeatureSet {{\n\tlinear_r2: {},\n\tlinear_bias: {},\n\tquadratic_r2: {},\n\tquadratic_bias: {},\n\t"
         "cubic_r2: {},\n\tcubic_bias: {}\n}}",

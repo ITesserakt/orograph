@@ -2,6 +2,7 @@
 #define OROGRAPH_LAUNCHER_H
 
 #include <filesystem>
+#include <source_location>
 #include <string>
 
 #include "variant.h"
@@ -26,14 +27,13 @@ struct TestCaseExtras {
 struct TestCase {
     TestCaseExtras extras;
     std::string name;
-    std::filesystem::path file;
-    unsigned long line;
+    std::source_location location;
 
     void (*run)();
 
-    TestCase(std::string name, std::filesystem::path file, const unsigned long line, void (*run)(),
-             const TestCaseExtras& extras)
-        : extras(extras), name(std::move(name)), file(std::move(file)), line(line), run(run) {}
+    TestCase(std::string name, void (*run)(), const TestCaseExtras& extras,
+             const std::source_location loc = std::source_location::current())
+        : extras(extras), name(std::move(name)), location(loc), run(run) {}
 };
 
 void register_test(TestCase&& test_case);
@@ -41,9 +41,7 @@ void register_test(TestCase&& test_case);
 #define TEST(name, ...)                                                                                                \
     static void test_##name##_();                                                                                      \
     struct Add_##name##_Static {                                                                                       \
-        Add_##name##_Static() {                                                                                        \
-            register_test(TestCase(#name, __FILE__, __LINE__, test_##name##_, TestCaseExtras{__VA_ARGS__}));           \
-        }                                                                                                              \
+        Add_##name##_Static() { register_test(TestCase(#name, test_##name##_, TestCaseExtras{__VA_ARGS__})); }         \
     };                                                                                                                 \
     static Add_##name##_Static add_##name##_static;                                                                    \
     void test_##name##_()
