@@ -7,32 +7,34 @@ using orograph::f64;
 
 struct PolynomialRegression {
     Eigen::VectorXd weights;
-    f64 bias;
+    const Eigen::MatrixXd& X;
+    const orograph::ObjectiveValues& Y;
 
-    template <typename T> auto operator()(const T& x) const noexcept { return bias + weights.dot(x); }
+    template <typename T> auto operator()(const T& x) const noexcept { return weights.dot(x); }
 
     // TODO: normalize A and b and denormalize resulting model back
     //       normalizations means mean(object) == 0, std(object) = 1
-    template <typename X, typename Y>
-    PolynomialRegression(Eigen::LDLT<Eigen::MatrixXd, Eigen::Upper>& decomposition, const X& x, const Y& y) {
+    PolynomialRegression(Eigen::LDLT<Eigen::MatrixXd, Eigen::Upper>& decomposition, const Eigen::MatrixXd& x,
+                         const orograph::ObjectiveValues& y)
+        : X(x), Y(y) {
+        // solve normal equation: (X^T * X) * beta = X^T * y
         decomposition.compute(x.transpose() * x);
-        weights = decomposition.solve(x.transpose() * y);
-        bias = y.mean() - weights.dot(x.colwise().mean());
+        weights = decomposition.solve(x.transpose() * y.matrix());
     }
 
-    template <typename X, typename Y> [[nodiscard]] f64 r2(const X& x, const Y& y, const bool adjusted) const noexcept {
-        const auto n = y.rows();
+    [[nodiscard]] f64 r2(const bool adjusted) const noexcept {
+        const auto n = Y.rows();
         const auto p = weights.size();
 
-        const auto y_real_mean = y.mean();
+        const auto y_real_mean = Y.mean();
         f64 ss_tot = 0.0;
         for (Eigen::Index row = 0; row < n; ++row) {
-            ss_tot += std::pow(y(row) - y_real_mean, 2.0);
+            ss_tot += std::pow(Y(row) - y_real_mean, 2.0);
         }
         f64 ss_res = 0.0;
         for (Eigen::Index row = 0; row < n; ++row) {
-            const auto f = operator()(x.row(row).matrix());
-            ss_res += std::pow(y(row) - f, 2.0);
+            const auto f = operator()(X.row(row));
+            ss_res += std::pow(Y(row) - f, 2.0);
         }
 
         if (ss_tot == 0.0) {
@@ -46,76 +48,74 @@ struct PolynomialRegression {
         }
         return 1.0 - ss_res * (static_cast<f64>(n) - 1.0) / ss_tot / (static_cast<f64>(n) - p - 1.0);
     }
+
+    [[nodiscard]] f64 bias() const { return weights(0); }
 };
 
-DEBUG_FMT(PolynomialRegression) {
-    return ctx.name("PolynomialRegression").field("weights", value.weights, "[{:slf}]").field("bias", value.bias);
-}
+DEBUG_FMT(PolynomialRegression) { return ctx.name("PolynomialRegression").field("weights", value.weights, "[{:slf}]"); }
 
 namespace orograph::features {
+class DesignBuilder {
+  public:
+    explicit DesignBuilder(const RowMatrix& x) : _x(x) { _phi.setOnes(x.rows(), 1); }
+
+    void next_degree() {
+        const u32 n = _x.rows();
+        const u32 p = _x.cols();
+        const u8 next_degree = _degree + 1;
+
+        if (next_degree == 1) {
+            _phi.conservativeResize(Eigen::NoChange, 1 + p);
+            _phi.block(0, 1, n, p) = _x;
+
+            _prev_start = 1;
+            _degree = 1;
+            return;
+        }
+
+        _phi.conservativeResize(Eigen::NoChange, _phi.cols() + p);
+        _phi.block(0, _prev_start + p, n, p) = _phi.block(0, _prev_start, n, p).array() * _x;
+        _degree = next_degree;
+        _prev_start += p;
+    }
+
+    Eigen::MatrixXd& current() { return _phi; }
+
+  private:
+    Eigen::MatrixXd _phi;
+    const RowMatrix& _x;
+    u8 _degree = 0;
+    u8 _prev_start = 0;
+};
+
 Metamodel::Output Metamodel::evaluate(const PointCloud& cloud, const ObjectiveValues& ys) {
     assert_eq(cloud.samples(), ys.samples());
     const auto n = ys.samples();
     if (n < 5)
         return unexpected{NotEnoughObservations};
 
-    const PolynomialRegression linear_model{_decomposition, cloud.xs().matrix(), ys.matrix()};
+    DesignBuilder builder{cloud.xs()};
+    builder.next_degree();
+    const PolynomialRegression linear_model{_decomposition, builder.current(), ys};
+    const auto linear_r2 = linear_model.r2(_adjusted);
 
-    build_design_matrix(cloud.xs(), 2);
-    const PolynomialRegression quadratic_model{_decomposition, _design, ys.matrix()};
-    const auto quadratic_r2 = quadratic_model.r2(_design, ys, _adjusted);
+    builder.next_degree();
+    const PolynomialRegression quadratic_model{_decomposition, builder.current(), ys};
+    const auto quadratic_r2 = quadratic_model.r2(_adjusted);
 
-    build_design_matrix(cloud.xs(), 3);
-    const PolynomialRegression cubic_model{_decomposition, _design, ys.matrix()};
-    const auto cubic_r2 = cubic_model.r2(_design, ys, _adjusted);
+    builder.next_degree();
+    const PolynomialRegression cubic_model{_decomposition, builder.current(), ys};
+    const auto cubic_r2 = cubic_model.r2(_adjusted);
 
     io::println("{}\n{}\n{}", linear_model, quadratic_model, cubic_model);
 
-    return FeatureSet{.linear_r2 = linear_model.r2(cloud.xs(), ys, _adjusted),
-                      .linear_bias = linear_model.bias,
+    return FeatureSet{.linear_r2 = linear_r2,
+                      .linear_bias = linear_model.bias(),
                       .quadratic_r2 = quadratic_r2,
-                      .quadratic_bias = quadratic_model.bias,
+                      .quadratic_bias = quadratic_model.bias(),
                       .cubic_r2 = cubic_r2,
-                      .cubic_bias = cubic_model.bias};
+                      .cubic_bias = cubic_model.bias()};
 }
 
 Metamodel::Metamodel(const bool adjusted) : _adjusted(adjusted) {}
-
-static Eigen::Index binomial_coefficient(Eigen::Index n, Eigen::Index k) {
-    if (k > n - k)
-        k = n - k;
-    Eigen::Index res = 1;
-    for (Eigen::Index i = 0; i < k; ++i) {
-        res = res * (n - i) / (i + 1);
-    }
-    return res;
-}
-
-static void generate_degree(Eigen::MatrixXd& phi, u32& current_col, const u32 current_degree, const u32 target_degree,
-                            const u32 start_feature, const u32 degree, Eigen::ArrayXd prod, const RowMatrix& xs) {
-    if (current_degree == target_degree) {
-        phi.col(current_col++) = prod.matrix();
-        return;
-    }
-    for (u32 j = start_feature; j < degree; ++j) {
-        generate_degree(phi, current_col, current_degree + 1, target_degree, j, degree, prod * xs.col(j), xs);
-    }
-}
-
-// TODO: optimize for row-major-ness of `xs` specifically
-Eigen::MatrixXd& Metamodel::build_design_matrix(const RowMatrix& xs, const u32 degree) {
-    const auto n = xs.rows();
-    const auto d = xs.cols();
-    const auto m = binomial_coefficient(degree + d, degree) - 1;
-
-    _design.resize(n, m);
-    if (degree == 0)
-        return _design;
-
-    u32 current_col = 0;
-    for (u32 k = 1; k <= degree; ++k) {
-        generate_degree(_design, current_col, 0, k, 0, d, Eigen::ArrayXd::Ones(n), xs);
-    }
-    return _design;
-}
 } // namespace orograph::features

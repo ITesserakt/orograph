@@ -28,7 +28,6 @@ class Metamodel {
   private:
     bool _adjusted;
     Eigen::LDLT<Eigen::MatrixXd, Eigen::Upper> _decomposition;
-    Eigen::MatrixXd _design;
 
     Eigen::MatrixXd& build_design_matrix(const RowMatrix& xs, u32 degree);
 };
