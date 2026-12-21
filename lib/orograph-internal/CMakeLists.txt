@@ -8,6 +8,7 @@ add_library(orograph-internal OBJECT
         src/utils/better_assert.cpp
         src/observation.cpp
         src/features/metamodel.cpp
+        src/features/levelset.cpp
 )
 target_include_directories(orograph-internal
         PUBLIC
