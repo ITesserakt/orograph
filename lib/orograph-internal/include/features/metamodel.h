@@ -18,7 +18,7 @@ class Metamodel {
         f64 cubic_r2;
         f64 cubic_bias;
     };
-    enum Error { NotEnoughObservations };
+    enum class Error { NotEnoughObservations };
     using Output = result<FeatureSet, Error>;
 
     Output evaluate(const PointCloud& cloud, const ObjectiveValues& ys);
@@ -28,8 +28,6 @@ class Metamodel {
   private:
     bool _adjusted;
     Eigen::LDLT<Eigen::MatrixXd, Eigen::Upper> _decomposition;
-
-    Eigen::MatrixXd& build_design_matrix(const RowMatrix& xs, u32 degree);
 };
 } // namespace orograph::features
 

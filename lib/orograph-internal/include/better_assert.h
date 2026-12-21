@@ -37,7 +37,7 @@ class AssertionError final : public std::exception {
                                                               " = {}",                                                 \
                                                               (tol), (a), (b)))
 
-#ifdef DEBUG
+#if defined DEBUG || !defined NDEBUG
 #define debug_assert(...) assert_(__VA_ARGS__)
 #define debug_assert_eq(...) assert_eq(__VA_ARGS__)
 #define debug_assert_none(...) assert_none(__VA_ARGS__)

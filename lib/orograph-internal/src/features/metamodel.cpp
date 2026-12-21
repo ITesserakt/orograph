@@ -92,7 +92,7 @@ Metamodel::Output Metamodel::evaluate(const PointCloud& cloud, const ObjectiveVa
     assert_eq(cloud.samples(), ys.samples());
     const auto n = ys.samples();
     if (n < 5)
-        return unexpected{NotEnoughObservations};
+        return unexpected{Error::NotEnoughObservations};
 
     DesignBuilder builder{cloud.xs()};
     builder.next_degree();

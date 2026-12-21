@@ -40,26 +40,29 @@ class TargetFunctionObserver : public Observer {
               const auto result = callable(in);
               *out.begin() = result;
           }),
-          _row_iterator(cloud.xs().rowwise().begin()), _samples(cloud.samples()), _objectives(1) {}
+          _row_iterator(cloud.xs().rowwise().begin()), _row_iterator_sentinel(cloud.xs().rowwise().end()),
+          _samples(cloud.samples()), _objectives(1) {}
 
     template <MultiObjectiveCallable F>
     TargetFunctionObserver(const PointCloud& cloud, const u32 objectives, F callable)
-        : _callable([callable](const ConstVectorView& in, VectorView out) mutable {
+        : _callable([callable, objectives](const ConstVectorView& in, VectorView out) mutable {
               auto&& result = callable(in);
               debug_assert(result.size() == objectives);
               out = result;
           }),
-          _row_iterator(cloud.xs().rowwise().begin()), _samples(cloud.samples()), _objectives(objectives) {}
+          _row_iterator(cloud.xs().rowwise().begin()), _row_iterator_sentinel(cloud.xs().rowwise().end()),
+          _samples(cloud.samples()), _objectives(objectives) {}
 
     template <typename F>
         requires std::is_invocable_r_v<void, F, const ConstVectorView&, VectorView>
     TargetFunctionObserver(const PointCloud& cloud, const u32 objectives, F callable)
-        : _callable(callable), _row_iterator(cloud.xs().rowwise().begin()), _samples(cloud.samples()),
-          _objectives(objectives) {}
+        : _callable(callable), _row_iterator(cloud.xs().rowwise().begin()),
+          _row_iterator_sentinel(cloud.xs().rowwise().end()), _samples(cloud.samples()), _objectives(objectives) {}
 
   private:
     std::function<void(const ConstVectorView&, VectorView)> _callable;
     decltype(std::declval<PointCloud>().xs().rowwise().begin()) _row_iterator;
+    decltype(std::declval<PointCloud>().xs().rowwise().end()) _row_iterator_sentinel;
     const u32 _samples;
     const u32 _objectives;
 };
