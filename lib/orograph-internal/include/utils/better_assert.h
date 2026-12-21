@@ -44,7 +44,7 @@ class AssertionError final : public std::exception {
 #define debug_assert_none(...) assert_none(__VA_ARGS__)
 #define debug_assert_approx_eq(...) assert_approx_eq(__VA_ARGS__)
 #else
-#define debug_assert(condition, ...) (void)(0)
+#define debug_assert(condition, ...) (void)(condition)
 #define debug_assert_eq(...) (void)(0)
 #define debug_assert_none(...) (void)(0)
 #define debug_assert_approx_eq(...) (void)(0)
