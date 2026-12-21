@@ -1,10 +1,10 @@
 #include <ranges>
 
 #include "features/levelset.h"
-#include "utils/formatters.h"
 #include "utils/iterators.h"
 
 enum Label : orograph::u8 { False = 0, True, Count };
+using Labels = Eigen::Vector<Label, Eigen::Dynamic>;
 
 namespace orograph::features {
 class ClassIndices {
@@ -103,17 +103,14 @@ class StratifiedKFold {
 using stratified_k_fold::StratifiedKFold;
 
 struct LinearDiscriminant {
-    using PerClassMatrix = Eigen::Matrix<f64, Count, Eigen::Dynamic, Eigen::RowMajor>;
-    using PerClassVector = Eigen::Matrix<f64, Count, 1>;
-
-    PerClassMatrix weights;
-    PerClassVector biases;
+    Eigen::Matrix<f64, Count, Eigen::Dynamic, Eigen::RowMajor> weights;
+    Eigen::Matrix<f64, Count, Eigen::Dynamic, Eigen::RowMajor> mean;
+    Eigen::Vector<f64, Count> bias;
 
     // https://mlvr.rantai.dev/docs/part-iii/chapter-10/
     // https://www.kaggle.com/code/egazakharenko/linear-discriminant-analysis-lda-from-scratch
     template <typename X>
     static result<LinearDiscriminant, LevelSet::Error> fit(const Eigen::ArrayBase<X>& xs, const ClassIndices& indices) {
-
         debug_assert_eq(xs.rows(), indices.size());
         const auto f = xs.cols();
 
@@ -122,42 +119,46 @@ struct LinearDiscriminant {
             return unexpected{LevelSet::Error::ConstantValue};
 
         const Eigen::ArrayXd mean_features = xs.colwise().mean();
-        PerClassMatrix mean_classes = PerClassMatrix::Zero(Count, f);
-        for (Eigen::Index i = 0; i < indices.classes(); i++) {
-            mean_classes.row(i) = xs(std::span{indices[i]}, Eigen::placeholders::all).colwise().mean();
-        }
-
         Eigen::MatrixXd sw = Eigen::MatrixXd::Zero(f, f);
+        LinearDiscriminant out;
+        out.mean.resize(Eigen::NoChange, f);
+
         for (Eigen::Index i = 0; i < indices.classes(); i++) {
-            const auto mu = mean_classes.row(i);
-            const auto x = xs(std::span{indices[i]}, Eigen::placeholders::all);
-            const auto centered = x.matrix().rowwise() - mu;
+            const auto idx = indices[i];
+            const auto x = xs(idx, Eigen::placeholders::all);
+
+            out.mean.row(i) = x.colwise().mean();
+            const auto centered = x.matrix().rowwise() - out.mean.row(i);
             sw += centered.transpose() * centered;
         }
         sw /= static_cast<f64>(indices.size() - Count);
 
         // instead of generalized eigenvalue solution, we can use llt because we don't need discriminants, but only
         // weights
-        const auto solver = sw.llt();
-        if (solver.info() != Eigen::ComputationInfo::Success)
+        const auto llt = sw.llt();
+        if (llt.info() != Eigen::Success)
             return unexpected{LevelSet::Error::SolverFailure};
-        PerClassMatrix weights = solver.solve(mean_classes.transpose()).transpose();
-        PerClassVector biases = pi.array().log() - 0.5 * (mean_classes * weights.transpose()).diagonal().array();
+        out.weights = llt.solve(out.mean.transpose()).transpose();
+        out.bias = pi.array().log() - 0.5 * (out.mean * out.weights.transpose()).diagonal().array();
 
-        return LinearDiscriminant{.weights = std::move(weights), .biases = std::move(biases)};
+        return out;
     }
 
-    template <typename X>
-    [[nodiscard]] Eigen::Vector<Label, Eigen::Dynamic> predict(const Eigen::MatrixBase<X>& xs) const {
-        PerClassMatrix scores = (weights * xs.transpose()).colwise() + biases;
-        auto argmax = [scores = std::move(scores)](const Eigen::Index i) {
+    template <typename X> [[nodiscard]] Labels predict(const Eigen::MatrixBase<X>& xs) const {
+        const auto centered = xs.transpose();
+        const Eigen::Matrix<f64, Count, Eigen::Dynamic> scores = (weights * centered).colwise() + bias;
+
+        Labels labels{xs.rows()};
+        for (Eigen::Index i = 0; i < xs.rows(); i++) {
             Label index_of_max;
             scores.col(i).maxCoeff(&index_of_max);
-            return index_of_max;
-        };
-
-        return Eigen::Vector<Label, Eigen::Dynamic>::NullaryExpr(xs.rows(), argmax);
+            labels(i) = index_of_max;
+        }
+        return labels;
     }
+
+  private:
+    LinearDiscriminant() = default;
 };
 
 // https://en.wikipedia.org/wiki/Quantile#Estimating_quantiles_from_a_sample
@@ -176,6 +177,10 @@ template <typename R> static f64 quantile(const R& sorted, f64 p) {
     return sorted[h_floor] + h_fract * (sorted[h_ceil] - sorted[h_floor]);
 }
 
+LevelSet::FeatureSet::FeatureSet(const usize quantiles_count) {
+    lda_mmce = Eigen::VectorXd::Zero(static_cast<Eigen::Index>(quantiles_count));
+}
+
 LevelSet::output LevelSet::evaluate(const PointCloud& cloud, const ObjectiveValues& ys) const {
     debug_assert_eq(cloud.samples(), ys.samples());
     if (ys.samples() < _folds)
@@ -184,12 +189,13 @@ LevelSet::output LevelSet::evaluate(const PointCloud& cloud, const ObjectiveValu
     std::sort(ys_sorted.begin(), ys_sorted.end());
     const auto& xs = cloud.xs();
 
-    for (const auto p : quantiles()) {
+    FeatureSet out{_quantiles.size()};
+    for (usize i = 0; i < _quantiles.size(); i++) {
+        const auto p = _quantiles[i];
         debug_assert(0 <= p && p <= 1.0, "Quantile should be inside [0; 1] range");
         const auto qp = quantile(ys_sorted, p);
 
-        Eigen::Array<Label, Eigen::Dynamic, 1> labels =
-            ys.unaryExpr([qp](const f64 y) { return static_cast<Label>(y < qp); });
+        Labels labels = ys.unaryExpr([qp](const f64 y) { return static_cast<Label>(y < qp); });
         ClassIndices indices{labels};
         std::vector<f64> lda_mmce;
 
@@ -203,23 +209,20 @@ LevelSet::output LevelSet::evaluate(const PointCloud& cloud, const ObjectiveValu
             if (result.has_error())
                 return unexpected<Error>{result.error()};
             const auto predictions = result.value().predict(test_xs.matrix());
-            const auto mmce = (labels(std::span(test)) != predictions.array()).cast<f64>().mean();
+            const auto mmce = labels(std::span{test}).cwiseNotEqual(predictions).cast<f64>().mean();
             lda_mmce.push_back(mmce);
         }
 
-        io::println("{}",
-                    Eigen::Map<Eigen::VectorXd>{lda_mmce.data(), static_cast<Eigen::Index>(lda_mmce.size())}.mean());
+        for (const auto error : lda_mmce)
+            out.lda_mmce(i) += error;
+        out.lda_mmce(i) /= lda_mmce.size();
     }
-    todo();
+
+    return out;
 }
 
-LevelSet::LevelSet(const u32 folds, const std::span<const double> quantiles) : _quantiles(quantiles), _folds(folds) {}
-LevelSet::LevelSet(f64 quantile, const u32 folds) : _quantiles(quantile), _folds(folds) {}
+LevelSet::LevelSet(const u32 folds, const std::span<const double> quantiles)
+    : _quantiles(quantiles.begin(), quantiles.end()), _folds(folds) {}
 
-std::span<const f64> LevelSet::quantiles() const {
-    if (const f64* quantile = std::get_if<f64>(&_quantiles)) {
-        return {quantile, 1};
-    }
-    return std::get<std::span<const f64>>(_quantiles);
-}
+LevelSet::LevelSet(const f64 quantile, const u32 folds) : _quantiles({quantile}), _folds(folds) {}
 } // namespace orograph::features

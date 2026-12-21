@@ -1,16 +1,22 @@
 #ifndef OROGRAPH_LEVELSET_H
 #define OROGRAPH_LEVELSET_H
 
-#include <span>
-
 #include "observation.h"
 #include "sample.h"
+#include "utils/formatters.h"
 #include "utils/variant.h"
 
 namespace orograph::features {
 class LevelSet {
   public:
-    struct FeatureSet {};
+    class FeatureSet {
+      public:
+        Eigen::VectorXd lda_mmce;
+
+      private:
+        friend LevelSet;
+        explicit FeatureSet(usize quantiles_count);
+    };
     enum class Error { NotEnoughObservations, SolverFailure, ConstantValue };
     using output = result<FeatureSet, Error>;
 
@@ -21,11 +27,13 @@ class LevelSet {
     explicit LevelSet(f64 quantile, u32 folds = 10);
 
   private:
-    [[nodiscard]] std::span<const f64> quantiles() const;
-
-    std::variant<f64, std::span<const f64>> _quantiles;
+    std::vector<f64> _quantiles;
     u32 _folds;
 };
 } // namespace orograph::features
+
+DEBUG_FMT(orograph::features::LevelSet::FeatureSet) {
+    return ctx.name("LevelSet::FeatureSet").field("lda_mmce", value.lda_mmce, "{:slf}");
+}
 
 #endif // OROGRAPH_LEVELSET_H
