@@ -4,7 +4,7 @@
 #include <random>
 #include <utility>
 
-#include "better_assert.h"
+#include "../../lib/orograph-internal/include/utils/better_assert.h"
 #include "features/distribution.h"
 
 using namespace orograph;

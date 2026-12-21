@@ -4,7 +4,7 @@
 #include <exception>
 #include <format>
 
-namespace orograph {
+namespace orograph::utils {
 class AssertionError final : public std::exception {
   public:
     explicit AssertionError(const char* message);
@@ -20,22 +20,23 @@ class AssertionError final : public std::exception {
 };
 
 #define assert_(condition, ...)                                                                                        \
-    ::orograph::_detail::call_assert((condition), #condition, ::orograph::_detail::fmt(__VA_ARGS__))
+    ::orograph::utils::_detail::call_assert((condition), #condition, ::orograph::utils::_detail::fmt(__VA_ARGS__))
 #define assert_eq(a, b)                                                                                                \
-    ::orograph::_detail::call_assert((a) == (b), nullptr,                                                              \
-                                     ::orograph::_detail::fmt("Expected " #a " to be equal to " #b "\n\t - " #a        \
-                                                              " = {}\n\t - " #b " = {}",                               \
-                                                              (a), (b)))
+    ::orograph::utils::_detail::call_assert((a) == (b), nullptr,                                                       \
+                                            ::orograph::utils::_detail::fmt("Expected " #a " to be equal to " #b       \
+                                                                            "\n\t - " #a " = {}\n\t - " #b " = {}",    \
+                                                                            (a), (b)))
 #define assert_none(a)                                                                                                 \
-    ::orograph::_detail::call_assert(!(a).has_value(), nullptr,                                                        \
-                                     ::orograph::_detail::fmt("Expected " #a " to be none\n\t - " #a " = {}", (a)))
+    ::orograph::utils::_detail::call_assert(                                                                           \
+        !(a).has_value(), nullptr,                                                                                     \
+        ::orograph::utils::_detail::fmt("Expected " #a " to be none\n\t - " #a " = {}", (a)))
 
 #define assert_approx_eq(a, b, tol)                                                                                    \
-    ::orograph::_detail::call_assert(std::abs((a) - (b)) < (tol), nullptr,                                             \
-                                     ::orograph::_detail::fmt("Expected " #a " to be approximately equal to " #b       \
-                                                              "\n\t - tolerance = {}\n\t - " #a " = {}\n\t - " #b      \
-                                                              " = {}",                                                 \
-                                                              (tol), (a), (b)))
+    ::orograph::utils::_detail::call_assert(                                                                           \
+        std::abs((a) - (b)) < (tol), nullptr,                                                                          \
+        ::orograph::utils::_detail::fmt("Expected " #a " to be approximately equal to " #b                             \
+                                        "\n\t - tolerance = {}\n\t - " #a " = {}\n\t - " #b " = {}",                   \
+                                        (tol), (a), (b)))
 
 #if defined DEBUG || !defined NDEBUG
 #define debug_assert(...) assert_(__VA_ARGS__)
@@ -72,10 +73,11 @@ std::optional<std::string> fmt(std::format_string<_wrap_arg_t<Args>...> fmt, Arg
 
 void call_assert(bool condition, const char* condition_text, std::optional<std::string>&& message);
 }; // namespace _detail
-} // namespace orograph
+} // namespace orograph::utils
 
-template <typename T> struct std::formatter<orograph::_detail::optional_formatter_wrapper<T>> : std::formatter<T> {
-    constexpr auto format(const orograph::_detail::optional_formatter_wrapper<T>& op, auto& ctx) const {
+template <typename T>
+struct std::formatter<orograph::utils::_detail::optional_formatter_wrapper<T>> : std::formatter<T> {
+    constexpr auto format(const orograph::utils::_detail::optional_formatter_wrapper<T>& op, auto& ctx) const {
         if (op.has_value())
             return format_to(ctx.out(), "Some({})", op.value());
         return format_to(ctx.out(), "None");

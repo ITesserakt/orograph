@@ -1,9 +1,9 @@
 #ifndef OROGRAPH_DISTRIBUTION_H
 #define OROGRAPH_DISTRIBUTION_H
 
-#include "formatters.h"
+#include "../utils/formatters.h"
+#include "../utils/variant.h"
 #include "observation.h"
-#include "variant.h"
 
 namespace orograph::features {
 class Distribution {

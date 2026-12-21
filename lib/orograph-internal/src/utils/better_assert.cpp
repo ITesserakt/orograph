@@ -1,8 +1,8 @@
 #include <cstring>
 
-#include "better_assert.h"
+#include "../../include/utils/better_assert.h"
 
-namespace orograph {
+namespace orograph::utils {
 AssertionError::AssertionError(const char* message) : _what(strdup(message)) {}
 
 AssertionError::~AssertionError() { free(const_cast<void*>(static_cast<const void*>(_what))); }
@@ -30,4 +30,4 @@ void call_assert(const bool condition, const char* condition_text, std::optional
 }
 } // namespace _detail
 
-} // namespace orograph
+} // namespace orograph::utils

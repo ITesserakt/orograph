@@ -5,7 +5,7 @@
 #include <source_location>
 #include <string>
 
-#include "variant.h"
+#include "../../lib/orograph-internal/include/utils/variant.h"
 
 struct TestCaseExtras {
     std::variant<bool, std::string_view> ignored = false;
@@ -14,12 +14,12 @@ struct TestCaseExtras {
     [[nodiscard]] bool is_default() const { return !this->is_ignored() && !this->is_should_panic(); }
 
     [[nodiscard]] bool is_ignored() const {
-        return orograph::match(
+        return orograph::utils::match(
             this->ignored, [](const bool& x) { return x; }, [](const std::string_view&) { return true; });
     }
 
     [[nodiscard]] bool is_should_panic() const {
-        return orograph::match(
+        return orograph::utils::match(
             this->should_panic, [](const bool& x) { return x; }, [](const std::string_view&) { return true; });
     }
 };

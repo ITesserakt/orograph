@@ -1,5 +1,5 @@
 #include "sample.h"
-#include "better_assert.h"
+#include "../include/utils/better_assert.h"
 
 namespace orograph {
 u32 EmptySampler::samples(u32) const noexcept { return 0; }

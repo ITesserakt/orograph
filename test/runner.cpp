@@ -5,8 +5,8 @@
 #include <ostream>
 #include <ranges>
 
-#include "better_assert.h"
-#include "formatters.h"
+#include "../lib/orograph-internal/include/utils/better_assert.h"
+#include "../lib/orograph-internal/include/utils/formatters.h"
 
 using namespace orograph;
 
@@ -69,7 +69,7 @@ class TestRunner {
         }
         if (std::holds_alternative<std::string_view>(test_case.extras.ignored)) {
             io::eprintln("Running test {}... SKIP ({})", test_case.name,
-                     std::get<std::string_view>(test_case.extras.ignored));
+                         std::get<std::string_view>(test_case.extras.ignored));
             this->successes++;
             return Outcome::Succeeded;
         }
@@ -79,7 +79,7 @@ class TestRunner {
             test_case.run();
             const auto elapsed = high_resolution_clock::now();
             io::eprintln("Running test {}... OK [{}]", test_case.name, duration_cast<milliseconds>(elapsed - now));
-        } catch (AssertionError& error) {
+        } catch (utils::AssertionError& error) {
             io::eprintln("Running test {}... FAIL [Assertion]", test_case.name);
             io::eprintln("\t{}", error.what());
             return Outcome::Failed;

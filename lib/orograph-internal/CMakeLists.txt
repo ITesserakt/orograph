@@ -5,7 +5,7 @@ add_library(orograph-internal OBJECT
         src/rng.cpp
         src/feature.cpp
         src/features/distribution.cpp
-        src/better_assert.cpp
+        src/utils/better_assert.cpp
         src/observation.cpp
         src/features/metamodel.cpp
 )

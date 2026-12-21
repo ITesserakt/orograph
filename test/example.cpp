@@ -1,6 +1,6 @@
 #include "launcher.h"
 
-#include "better_assert.h"
+#include "../lib/orograph-internal/include/utils/better_assert.h"
 #include "lib.h"
 
 TEST(i_work_correctly) {}

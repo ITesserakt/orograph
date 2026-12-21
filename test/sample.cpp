@@ -3,7 +3,7 @@
 #include <array>
 #include <span>
 
-#include "better_assert.h"
+#include "../lib/orograph-internal/include/utils/better_assert.h"
 #include "sample.h"
 
 using namespace orograph;

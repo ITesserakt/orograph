@@ -1,11 +1,11 @@
 #ifndef OROGRAPH_METAMODEL_H
 #define OROGRAPH_METAMODEL_H
 
-#include "formatters.h"
+#include "../utils/formatters.h"
+#include "../utils/variant.h"
 #include "observation.h"
 #include "platform.h"
 #include "sample.h"
-#include "variant.h"
 
 namespace orograph::features {
 class Metamodel {

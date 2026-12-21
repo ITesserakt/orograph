@@ -1,9 +1,9 @@
 #ifndef OROGRAPH_OBSERVATION_H
 #define OROGRAPH_OBSERVATION_H
 
-#include "better_assert.h"
 #include "platform.h"
 #include "sample.h"
+#include "utils/better_assert.h"
 
 namespace orograph {
 struct Observer {
