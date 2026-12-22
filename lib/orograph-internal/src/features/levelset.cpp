@@ -134,7 +134,7 @@ struct LinearDiscriminant {
         sw /= static_cast<f64>(indices.size() - Count);
 
         // instead of generalized eigenvalue solution, we can use llt because we don't need discriminants, but only
-        // weights
+        // weights. Generally speaking, w = Sigma^-1 mu
         const auto llt = sw.llt();
         if (llt.info() != Eigen::Success)
             return unexpected{LevelSet::Error::SolverFailure};
@@ -145,8 +145,7 @@ struct LinearDiscriminant {
     }
 
     template <typename X> [[nodiscard]] Labels predict(const Eigen::MatrixBase<X>& xs) const {
-        const auto centered = xs.transpose();
-        const Eigen::Matrix<f64, Count, Eigen::Dynamic> scores = (weights * centered).colwise() + bias;
+        const Eigen::Matrix<f64, Count, Eigen::Dynamic> scores = (weights * xs.transpose()).colwise() + bias;
 
         Labels labels{xs.rows()};
         for (Eigen::Index i = 0; i < xs.rows(); i++) {
@@ -159,6 +158,69 @@ struct LinearDiscriminant {
 
   private:
     LinearDiscriminant() = default;
+};
+
+struct QuadraticDiscriminant {
+    struct Model {
+        Eigen::RowVectorXd mean;
+        Eigen::LLT<Eigen::MatrixXd> cov;
+        f64 bias = 0.0;
+    };
+    std::array<Model, Count> models;
+
+    template <typename X>
+    static result<QuadraticDiscriminant, LevelSet::Error> fit(const Eigen::ArrayBase<X>& xs,
+                                                              const ClassIndices& indices, const f64 regularization) {
+        debug_assert_eq(xs.rows(), indices.size());
+        const auto f = xs.cols();
+        QuadraticDiscriminant out;
+
+        const auto pi = indices.priors();
+        if (pi.cwiseEqual(0.0).any())
+            return unexpected{LevelSet::Error::ConstantValue};
+        for (Eigen::Index i = 0; i < indices.classes(); i++) {
+            const auto idx = indices[i];
+            const auto x = xs(idx, Eigen::placeholders::all);
+            const auto n = static_cast<Eigen::Index>(idx.size());
+            if (n < 2 || (regularization <= 0 && n <= xs.cols()))
+                return unexpected{LevelSet::Error::NotEnoughObservations};
+
+            auto& model = out.models[i];
+            model.mean = x.colwise().mean();
+
+            const auto centered = x.matrix().rowwise() - model.mean;
+            const auto cov =
+                centered.transpose() * centered / (n - 1) + Eigen::MatrixXd::Identity(f, f) * regularization;
+            model.cov.compute(cov);
+            if (model.cov.info() != Eigen::Success)
+                return unexpected{LevelSet::Error::SolverFailure};
+
+            // pi_k - 1/2 log(sqrt(det(Sigma_k_ii)))
+            model.bias = std::log(pi(i)) - model.cov.matrixLLT().diagonal().array().log().sum();
+        }
+
+        return out;
+    }
+
+    template <typename X> Labels predict(const Eigen::MatrixBase<X>& xs) const {
+        Eigen::Matrix<f64, Count, Eigen::Dynamic> scores{Count, xs.rows()};
+        for (Eigen::Index i = 0; i < Count; i++) {
+            const auto& model = models[i];
+            const auto z = model.cov.matrixL().solve((xs.rowwise() - model.mean).transpose());
+            scores.row(i) = -0.5 * z.colwise().squaredNorm().array() + model.bias;
+        }
+
+        Labels labels{xs.rows()};
+        for (Eigen::Index i = 0; i < xs.rows(); i++) {
+            Label index_of_max;
+            scores.col(i).maxCoeff(&index_of_max);
+            labels(i) = index_of_max;
+        }
+        return labels;
+    }
+
+  private:
+    QuadraticDiscriminant() = default;
 };
 
 // https://en.wikipedia.org/wiki/Quantile#Estimating_quantiles_from_a_sample
@@ -177,8 +239,13 @@ template <typename R> static f64 quantile(const R& sorted, f64 p) {
     return sorted[h_floor] + h_fract * (sorted[h_ceil] - sorted[h_floor]);
 }
 
+Eigen::ArrayXd LevelSet::FeatureSet::lda_qda() const {
+    return lda_mmce / qda_mmce;
+}
+
 LevelSet::FeatureSet::FeatureSet(const usize quantiles_count) {
     lda_mmce = Eigen::VectorXd::Zero(static_cast<Eigen::Index>(quantiles_count));
+    qda_mmce = Eigen::VectorXd::Zero(static_cast<Eigen::Index>(quantiles_count));
 }
 
 LevelSet::output LevelSet::evaluate(const PointCloud& cloud, const ObjectiveValues& ys) const {
@@ -198,6 +265,7 @@ LevelSet::output LevelSet::evaluate(const PointCloud& cloud, const ObjectiveValu
         Labels labels = ys.unaryExpr([qp](const f64 y) { return static_cast<Label>(y < qp); });
         ClassIndices indices{labels};
         std::vector<f64> lda_mmce;
+        std::vector<f64> qda_mmce;
 
         for (const auto& [train, test] : StratifiedKFold{_folds}.split(indices)) {
             const auto train_xs = xs(std::span{train}, Eigen::placeholders::all);
@@ -205,24 +273,39 @@ LevelSet::output LevelSet::evaluate(const PointCloud& cloud, const ObjectiveValu
             const ClassIndices train_classes{labels(std::span{train})};
             const ClassIndices test_classes{labels(std::span{test})};
 
-            auto result = LinearDiscriminant::fit(train_xs, train_classes);
-            if (result.has_error())
-                return unexpected<Error>{result.error()};
-            const auto predictions = result.value().predict(test_xs.matrix());
-            const auto mmce = labels(std::span{test}).cwiseNotEqual(predictions).cast<f64>().mean();
-            lda_mmce.push_back(mmce);
+            {
+                auto result = LinearDiscriminant::fit(train_xs, train_classes);
+                if (result.has_error())
+                    return unexpected<Error>{result.error()};
+                const auto predictions = result.value().predict(test_xs.matrix());
+                const auto mmce = labels(std::span{test}).cwiseNotEqual(predictions).cast<f64>().mean();
+                lda_mmce.push_back(mmce);
+            }
+            {
+                auto result = QuadraticDiscriminant::fit(train_xs, train_classes, _qda_regularization);
+                if (result.has_error())
+                    return unexpected<Error>{result.error()};
+                const auto predictions = result.value().predict(test_xs.matrix());
+                const auto mmce = labels(std::span{test}).cwiseNotEqual(predictions).cast<f64>().mean();
+                qda_mmce.push_back(mmce);
+            }
         }
 
         for (const auto error : lda_mmce)
             out.lda_mmce(i) += error;
         out.lda_mmce(i) /= lda_mmce.size();
+        for (const auto error : qda_mmce)
+            out.qda_mmce(i) += error;
+        out.qda_mmce(i) /= qda_mmce.size();
     }
 
     return out;
 }
 
-LevelSet::LevelSet(const u32 folds, const std::span<const double> quantiles)
-    : _quantiles(quantiles.begin(), quantiles.end()), _folds(folds) {}
+LevelSet::LevelSet(std::span<const f64> quantiles, const u32 folds, const f64 qda_regularization)
+    : _quantiles(quantiles.begin(), quantiles.end()), _folds(folds), _qda_regularization(qda_regularization) {}
 
-LevelSet::LevelSet(const f64 quantile, const u32 folds) : _quantiles({quantile}), _folds(folds) {}
+LevelSet::LevelSet(const f64 quantile, const u32 folds, const f64 qda_regularization)
+    : _quantiles({quantile}), _folds(folds), _qda_regularization(qda_regularization) {}
+
 } // namespace orograph::features
