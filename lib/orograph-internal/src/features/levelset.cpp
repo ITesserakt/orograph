@@ -3,7 +3,7 @@
 #include "features/levelset.h"
 #include "utils/iterators.h"
 
-enum Label : orograph::u8 { False = 0, True, Count };
+enum Label : orograph::u8 { Below = 0, Above, Count };
 using Labels = Eigen::Vector<Label, Eigen::Dynamic>;
 
 namespace orograph::features {
@@ -17,8 +17,11 @@ class ClassIndices {
     }
 
     [[nodiscard]] Eigen::Vector<f64, Count> priors() const {
-        const Eigen::Vector<usize, Count> counts{_idx[0].size(), _idx[1].size()};
-        return counts.cast<f64>() / _n;
+        Eigen::Vector<f64, Count> priors;
+        for (Eigen::Index i = 0; i < Count; i++) {
+            priors(i) = static_cast<f64>(_idx[i].size()) / _n;
+        }
+        return priors;
     }
 
     [[nodiscard]] Eigen::Index classes() const { return Count; }
@@ -204,7 +207,7 @@ struct QuadraticDiscriminant {
         return out;
     }
 
-    template <typename X> Labels predict(const Eigen::MatrixBase<X>& xs) const {
+    template <typename X> [[nodiscard]] Labels predict(const Eigen::MatrixBase<X>& xs) const {
         Eigen::Matrix<f64, Count, Eigen::Dynamic> scores{Count, xs.rows()};
         for (Eigen::Index i = 0; i < Count; i++) {
             const auto& model = models[i];
@@ -228,7 +231,7 @@ struct QuadraticDiscriminant {
 // https://en.wikipedia.org/wiki/Quantile#Estimating_quantiles_from_a_sample
 template <typename R> static f64 quantile(const R& sorted, f64 p) {
     const auto n = sorted.size();
-    const auto h = p * (n + 1);
+    const auto h = p * (n - 1);
     if (h <= 1)
         return sorted[0];
     if (h >= n)
@@ -241,9 +244,18 @@ template <typename R> static f64 quantile(const R& sorted, f64 p) {
     return sorted[h_floor] + h_fract * (sorted[h_ceil] - sorted[h_floor]);
 }
 
-Eigen::ArrayXd LevelSet::FeatureSet::lda_qda() const {
-    return lda_mmce / qda_mmce;
+template <typename Method, typename... Args>
+static result<f64, LevelSet::Error> mmce(auto train_xs, const ClassIndices& train_classes, auto test_xs,
+                                         auto test_labels, Args&&... extra) {
+    result<Method, LevelSet::Error> result = Method::fit(train_xs, train_classes, std::forward<Args>(extra)...);
+    if (result.has_error())
+        return unexpected<LevelSet::Error>{result.error()};
+    const auto predictions = result.value().predict(test_xs);
+    const auto errors = test_labels.cwiseNotEqual(predictions);
+    return errors.template cast<f64>().mean();
 }
+
+Eigen::ArrayXd LevelSet::FeatureSet::lda_qda() const { return lda_mmce / qda_mmce; }
 
 LevelSet::FeatureSet::FeatureSet(const usize quantiles_count) {
     lda_mmce = Eigen::VectorXd::Zero(static_cast<Eigen::Index>(quantiles_count));
@@ -266,39 +278,23 @@ LevelSet::output LevelSet::evaluate(const PointCloud& cloud, const ObjectiveValu
 
         Labels labels = ys.unaryExpr([qp](const f64 y) { return static_cast<Label>(y < qp); });
         ClassIndices indices{labels};
-        std::vector<f64> lda_mmce;
-        std::vector<f64> qda_mmce;
+        f64 lda_mmce = 0.0, qda_mmce = 0.0;
 
         for (const auto& [train, test] : StratifiedKFold{_folds}.split(indices)) {
             const auto train_xs = xs(std::span{train}, Eigen::placeholders::all);
             const auto test_xs = xs(std::span{test}, Eigen::placeholders::all);
             const ClassIndices train_classes{labels(std::span{train})};
-            const ClassIndices test_classes{labels(std::span{test})};
 
-            {
-                auto result = LinearDiscriminant::fit(train_xs, train_classes);
-                if (result.has_error())
-                    return unexpected<Error>{result.error()};
-                const auto predictions = result.value().predict(test_xs.matrix());
-                const auto mmce = labels(std::span{test}).cwiseNotEqual(predictions).cast<f64>().mean();
-                lda_mmce.push_back(mmce);
-            }
-            {
-                auto result = QuadraticDiscriminant::fit(train_xs, train_classes, _qda_regularization);
-                if (result.has_error())
-                    return unexpected<Error>{result.error()};
-                const auto predictions = result.value().predict(test_xs.matrix());
-                const auto mmce = labels(std::span{test}).cwiseNotEqual(predictions).cast<f64>().mean();
-                qda_mmce.push_back(mmce);
-            }
+            try_assign(const f64 linear,
+                       mmce<LinearDiscriminant>(train_xs, train_classes, test_xs.matrix(), labels(std::span{test})));
+            try_assign(const f64 quadratic, mmce<QuadraticDiscriminant>(train_xs, train_classes, test_xs.matrix(),
+                                                                        labels(std::span{test}), _qda_regularization));
+            lda_mmce += linear;
+            qda_mmce += quadratic;
         }
 
-        for (const auto error : lda_mmce)
-            out.lda_mmce(i) += error;
-        out.lda_mmce(i) /= lda_mmce.size();
-        for (const auto error : qda_mmce)
-            out.qda_mmce(i) += error;
-        out.qda_mmce(i) /= qda_mmce.size();
+        out.lda_mmce(i) = lda_mmce / _folds;
+        out.qda_mmce(i) = qda_mmce / _folds;
     }
 
     return out;

@@ -39,7 +39,18 @@ template <typename T, typename E> struct result : std::variant<T, E> {
     result(T&& success) : std::variant<T, E>(std::move(success)) {}
 };
 
-template <typename E> unexpected(E&&) -> unexpected<E>;
+template <typename E> unexpected(E) -> unexpected<E>;
 } // namespace orograph
+
+#define _oro_concat_impl(a, b) a##b
+#define _oro_concat(a, b) _oro_concat_impl(a, b)
+
+#define _oro_try_assign_impl(tmp, lhs, ...)                                                                            \
+    auto tmp = (__VA_ARGS__);                                                                                          \
+    if (tmp.has_error())                                                                                               \
+        return ::orograph::unexpected{std::get<1>(std::move(tmp))};                                                    \
+    lhs = std::get<0>(std::move(tmp))
+
+#define try_assign(lhs, ...) _oro_try_assign_impl(_oro_concat(result_, __LINE__), lhs, __VA_ARGS__)
 
 #endif // OROGRAPH_VARIANT_H
