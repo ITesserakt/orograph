@@ -102,6 +102,7 @@ class StratifiedKFold {
 
 using stratified_k_fold::StratifiedKFold;
 
+// https://arxiv.org/pdf/1906.02590
 struct LinearDiscriminant {
     Eigen::Matrix<f64, Count, Eigen::Dynamic, Eigen::RowMajor> weights;
     Eigen::Matrix<f64, Count, Eigen::Dynamic, Eigen::RowMajor> mean;
@@ -160,6 +161,7 @@ struct LinearDiscriminant {
     LinearDiscriminant() = default;
 };
 
+// https://arxiv.org/pdf/1906.02590
 struct QuadraticDiscriminant {
     struct Model {
         Eigen::RowVectorXd mean;
